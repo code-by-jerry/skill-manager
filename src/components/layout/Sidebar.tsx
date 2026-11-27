@@ -1,0 +1,143 @@
+import {
+  Archive,
+  Bookmark,
+  History,
+  LayoutDashboard,
+  Library,
+  Settings,
+  Sparkles,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { Link, NavLink } from 'react-router-dom'
+import { cn } from '../../lib/cn'
+import { useStudy } from '../../store/study-context'
+import { Skeleton } from '../ui/skeleton'
+import { ThemeToggle } from './ThemeToggle'
+
+type NavItem = {
+  to: string
+  label: string
+  icon: LucideIcon
+  end?: boolean
+  countKey?: 'learning' | 'bookmarks' | 'archived'
+}
+
+const navItems: NavItem[] = [
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/learning', label: 'My Learning', icon: Library, countKey: 'learning' },
+  { to: '/skills', label: 'Skills', icon: Sparkles },
+  { to: '/bookmarks', label: 'Bookmarks', icon: Bookmark, countKey: 'bookmarks' },
+  { to: '/archive', label: 'Archive', icon: Archive, countKey: 'archived' },
+  { to: '/activity', label: 'Activity', icon: History },
+]
+
+const navLinkClass = (isActive: boolean) =>
+  cn(
+    'group flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[13.5px] font-medium transition-all duration-200',
+    isActive
+      ? 'border-line bg-surface text-ink shadow-card'
+      : 'border-transparent text-ink-soft hover:bg-surface/70 hover:text-ink',
+  )
+
+export function Sidebar() {
+  const { dashboard, counts } = useStudy()
+  const profile = dashboard?.profile
+
+  return (
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-line bg-canvas lg:flex">
+      <div className="px-5 pb-7 pt-6">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2.5 rounded-xl transition-opacity hover:opacity-90"
+          aria-label="Loop — dashboard"
+        >
+          <span className="grid size-9 place-items-center rounded-[11px] bg-accent text-[15px] font-semibold text-white shadow-card dark:text-[#15132e]">
+            L
+          </span>
+          <span className="leading-tight">
+            <span className="block text-[15px] font-semibold tracking-[-0.02em]">Loop</span>
+            <span className="block text-[11px] text-muted">Study &amp; upskilling</span>
+          </span>
+        </Link>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3">
+        <p className="px-3 pb-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted/80">
+          Workspace
+        </p>
+        <nav className="space-y-0.5" aria-label="Main">
+          {navItems.map((item) => {
+            const count = item.countKey ? counts[item.countKey] : 0
+
+            return (
+              <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => navLinkClass(isActive)}>
+                {({ isActive }) => (
+                  <>
+                    <item.icon
+                      className={cn(
+                        'size-[17px] transition-colors duration-200',
+                        isActive ? 'text-accent' : 'text-muted group-hover:text-ink-soft',
+                      )}
+                      strokeWidth={1.9}
+                      aria-hidden="true"
+                    />
+                    <span className="flex-1">{item.label}</span>
+                    {count > 0 ? (
+                      <span
+                        className={cn(
+                          'text-[11px] tabular-nums transition-colors',
+                          isActive ? 'text-ink-soft' : 'text-muted/80',
+                        )}
+                      >
+                        {count}
+                      </span>
+                    ) : null}
+                  </>
+                )}
+              </NavLink>
+            )
+          })}
+        </nav>
+      </div>
+
+      <div className="px-3 pb-4 pt-2">
+        <NavLink to="/settings" className={({ isActive }) => navLinkClass(isActive)}>
+          {({ isActive }) => (
+            <>
+              <Settings
+                className={cn('size-[17px]', isActive ? 'text-accent' : 'text-muted')}
+                strokeWidth={1.9}
+                aria-hidden="true"
+              />
+              <span>Settings</span>
+            </>
+          )}
+        </NavLink>
+
+        <div className="mt-2 flex items-center justify-between rounded-xl px-3 py-2">
+          <span className="text-[12.5px] font-medium text-ink-soft">Appearance</span>
+          <ThemeToggle />
+        </div>
+
+        <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-line bg-surface px-2.5 py-2 shadow-card">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent-ink">
+            {profile?.initials ?? '·'}
+          </span>
+          <div className="min-w-0 flex-1">
+            {profile ? (
+              <>
+                <p className="truncate text-[12.5px] font-medium leading-tight">{profile.name}</p>
+                <p className="mt-0.5 truncate text-[10.5px] leading-tight text-muted">{profile.role}</p>
+              </>
+            ) : (
+              <>
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="mt-1.5 h-2.5 w-32" />
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </aside>
+  )
+}

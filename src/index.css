@@ -1,0 +1,227 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------------------------------------------------------------- tokens */
+:root {
+  color-scheme: light;
+
+  --canvas: #f6f6f2;
+  --surface: #ffffff;
+  --soft: #f1f1ea;
+  --line: #e7e6dd;
+  --line-strong: #d8d7cc;
+  --ink: #1a1a17;
+  --ink-soft: #4d4d45;
+  --muted: #7b7a70;
+
+  --accent: #5b57d1;
+  --accent-hover: #4a46bf;
+  --accent-soft: #edecfc;
+  --accent-ink: #403daa;
+
+  --info: #2b6a94;
+  --info-soft: #e8f1f8;
+  --warning: #97620b;
+  --warning-soft: #fbf1dd;
+  --success: #1c7350;
+  --success-soft: #e5f3ec;
+  --danger: #ab403e;
+  --danger-soft: #fbeaea;
+
+  --elev-1: 0 1px 2px rgb(24 24 20 / 0.04), 0 12px 28px -20px rgb(24 24 20 / 0.22);
+  --elev-2: 0 2px 4px rgb(24 24 20 / 0.05), 0 18px 40px -24px rgb(24 24 20 / 0.3);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --canvas: #0d0e0c;
+  --surface: #141513;
+  --soft: #1d1e1a;
+  --line: #272824;
+  --line-strong: #363732;
+  --ink: #f0f0ea;
+  --ink-soft: #c4c4ba;
+  --muted: #8e8e84;
+
+  --accent: #8f8bf7;
+  --accent-hover: #a5a2f9;
+  --accent-soft: #201f3b;
+  --accent-ink: #cfcdff;
+
+  --info: #8ec2e4;
+  --info-soft: #16262f;
+  --warning: #e2b269;
+  --warning-soft: #2a2115;
+  --success: #7ccfa8;
+  --success-soft: #142a20;
+  --danger: #e89492;
+  --danger-soft: #2b1a1a;
+
+  --elev-1: 0 1px 2px rgb(0 0 0 / 0.35), 0 16px 34px -24px rgb(0 0 0 / 0.6);
+  --elev-2: 0 2px 6px rgb(0 0 0 / 0.4), 0 22px 46px -26px rgb(0 0 0 / 0.7);
+}
+
+@theme inline {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --radius-card: 1.125rem;
+  --shadow-card: var(--elev-1);
+  --shadow-lift: var(--elev-2);
+}
+
+/* ------------------------------------------------------------------ base */
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------- heatmap */
+.heat-0 {
+  background-color: #eae9e0;
+}
+.heat-1 {
+  background-color: #dad8f8;
+}
+.heat-2 {
+  background-color: #b6b3f1;
+}
+.heat-3 {
+  background-color: #8b87e9;
+}
+.heat-4 {
+  background-color: #5b57d1;
+}
+
+.dark .heat-0 {
+  background-color: #1f201d;
+}
+.dark .heat-1 {
+  background-color: #2c2a4d;
+}
+.dark .heat-2 {
+  background-color: #423f80;
+}
+.dark .heat-3 {
+  background-color: #625dbf;
+}
+.dark .heat-4 {
+  background-color: #8f8bf7;
+}
+
+/* ------------------------------------------------------------ animations */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes grow-bar {
+  from {
+    transform: scaleY(0.02);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.animate-rise {
+  animation: rise 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.animate-fade {
+  animation: fade 0.35s ease both;
+}
+
+.bar-grow {
+  transform-origin: bottom;
+  animation: grow-bar 0.7s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
