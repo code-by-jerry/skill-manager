@@ -16,6 +16,7 @@ import {
 } from '../../lib/money/aggregate'
 import { formatMoney } from '../../lib/money/format'
 import { methodMeta } from '../../lib/money/meta'
+import { useClock } from '../../store/clock-context'
 import { useMoney } from '../../store/money-context'
 
 function delta(current: number, previous: number) {
@@ -24,8 +25,9 @@ function delta(current: number, previous: number) {
 }
 
 export function MoneyWeeklyPage() {
+  const { todayDate } = useClock()
   const { status, entries, reload, openComposer } = useMoney()
-  const [week, setWeek] = useState(new Date())
+  const [week, setWeek] = useState(() => todayDate)
 
   const start = startOfWeek(week)
   const end = addDays(start, 7)

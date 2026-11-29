@@ -252,9 +252,10 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         id,
         name,
         description: draft.description.trim() || 'No description yet.',
-        status: 'active',
-        color: colors[projects.length % colors.length],
+        status: draft.status ?? 'active',
+        color: draft.color ?? colors[projects.length % colors.length],
         dueDate: draft.dueDate,
+        archived: false,
         createdAt: new Date().toISOString(),
       }
 
@@ -266,6 +267,70 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       })
     },
     [projects, notify],
+  )
+
+  const updateProject = useCallback<ProjectsContextValue['updateProject']>(
+    (projectId, draft) => {
+      const previous = projects.find((project) => project.id === projectId)
+      if (!previous) return
+
+      const name = draft.name.trim()
+      if (!name) return
+
+      const updated: Project = {
+        ...previous,
+        name,
+        description: draft.description.trim() || 'No description yet.',
+        color: draft.color ?? previous.color,
+        status: draft.status ?? previous.status,
+        dueDate: draft.dueDate,
+      }
+
+      setProjects((current) =>
+        current.map((project) => (project.id === projectId ? updated : project)),
+      )
+
+      void projectsApi.projects.update(updated).catch(() => {
+        setProjects((current) =>
+          current.map((project) => (project.id === projectId ? previous : project)),
+        )
+        notify('Could not update project. Changes reverted.', 'error')
+      })
+    },
+    [projects, notify],
+  )
+
+  const setProjectArchived = useCallback(
+    (projectId: string, archived: boolean) => {
+      const previous = projects.find((project) => project.id === projectId)
+      if (!previous || Boolean(previous.archived) === archived) return
+
+      const updated: Project = { ...previous, archived }
+      setProjects((current) =>
+        current.map((project) => (project.id === projectId ? updated : project)),
+      )
+
+      void projectsApi.projects.update(updated).catch(() => {
+        setProjects((current) =>
+          current.map((project) => (project.id === projectId ? previous : project)),
+        )
+        notify(
+          archived ? 'Could not archive project. Changes reverted.' : 'Could not restore project. Changes reverted.',
+          'error',
+        )
+      })
+    },
+    [projects, notify],
+  )
+
+  const archiveProject = useCallback(
+    (projectId: string) => setProjectArchived(projectId, true),
+    [setProjectArchived],
+  )
+
+  const restoreProject = useCallback(
+    (projectId: string) => setProjectArchived(projectId, false),
+    [setProjectArchived],
   )
 
   const deleteProject = useCallback(
@@ -330,6 +395,9 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       deleteTask,
       toggleSubtask,
       addProject,
+      updateProject,
+      archiveProject,
+      restoreProject,
       deleteProject,
       openComposer,
       closeComposer,
@@ -346,6 +414,9 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       deleteTask,
       toggleSubtask,
       addProject,
+      updateProject,
+      archiveProject,
+      restoreProject,
       deleteProject,
       openComposer,
       closeComposer,

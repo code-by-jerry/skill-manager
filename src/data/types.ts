@@ -47,6 +47,7 @@ export interface LearningItemDraft {
   dueDate: string | null
   sourceUrl: string
   notes: string
+  bookmarkNote?: string
   freeResource: boolean
 }
 

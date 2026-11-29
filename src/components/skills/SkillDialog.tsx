@@ -1,16 +1,15 @@
 import { X } from 'lucide-react'
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Skill, SkillDraft, SkillLevel } from '../../data/types'
 import { cn } from '../../lib/cn'
 import { addDays, toISODate } from '../../lib/date'
+import { useDialogFocus } from '../../lib/useDialogFocus'
+import { useClock } from '../../store/clock-context'
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
 
 const levels: SkillLevel[] = ['Beginner', 'Intermediate', 'Advanced']
-
-/** Computed once at module load — a sensible default, not a render-time clock read. */
-const DEFAULT_TARGET_DATE = toISODate(addDays(new Date(), 90))
 
 function Field({
   label,
@@ -41,32 +40,17 @@ export function SkillDialog({
   onClose: () => void
   onSave: (draft: SkillDraft) => void
 }) {
+  const { todayDate } = useClock()
   const [draft, setDraft] = useState<SkillDraft>({
     name: skill?.name ?? '',
     level: skill?.level ?? 'Beginner',
     goal: skill?.goal ?? '',
-    targetDate: skill?.targetDate ?? DEFAULT_TARGET_DATE,
+    targetDate: skill?.targetDate ?? toISODate(addDays(todayDate, 90)),
   })
   const [error, setError] = useState('')
+  const dialogRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  useEffect(() => {
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-    }
-  }, [])
+  useDialogFocus(dialogRef, true, onClose)
 
   const patch = (values: Partial<SkillDraft>) =>
     setDraft((current) => ({ ...current, ...values }))
@@ -97,7 +81,11 @@ export function SkillDialog({
         className="animate-fade absolute inset-0 cursor-default bg-ink/20 backdrop-blur-[2px]"
       />
 
-      <div className="animate-rise relative w-full max-w-[420px] rounded-card border border-line bg-surface p-5 shadow-lift">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="animate-rise relative w-full max-w-[420px] rounded-card border border-line bg-surface p-5 shadow-lift"
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">

@@ -1,9 +1,16 @@
 import { ChevronDown, Link2, SlidersHorizontal, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import type { ItemStatus, LearningItemDraft, Priority } from '../../data/types'
+import type {
+  ItemStatus,
+  LearningItem,
+  LearningItemDraft,
+  Priority,
+  Skill,
+} from '../../data/types'
 import { cn } from '../../lib/cn'
 import { itemTypeMeta, statusMeta } from '../../lib/item-meta'
 import { detectSource, type DetectedSource } from '../../lib/source'
+import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useComposer } from '../../store/composer-context'
 import { useStudy } from '../../store/study-context'
 import { Checkbox } from '../ui/checkbox'
@@ -33,116 +40,78 @@ function Field({
   )
 }
 
-export function ItemComposer() {
-  const {
-    isOpen,
-    editingId,
-    defaultStatus,
-    prefillTitle,
-    prefillSourceUrl,
-    closeComposer,
-    notify,
-  } = useComposer()
-  const { items, dashboard, saveItem } = useStudy()
-  const skills = dashboard?.skills ?? []
+function buildInitialDraft(
+  editing: LearningItem | null,
+  skills: Skill[],
+  defaultStatus: ItemStatus,
+  prefillTitle: string | null,
+  prefillSourceUrl: string | null,
+): LearningItemDraft {
+  const defaultSkillId = skills[0]?.id ?? ''
+  if (editing) {
+    return {
+      title: editing.title,
+      type: editing.type,
+      skillId: editing.skillId || defaultSkillId,
+      status: editing.status,
+      priority: editing.priority,
+      estimatedMinutes: editing.estimatedMinutes,
+      dueDate: editing.dueDate,
+      sourceUrl: editing.sourceUrl ?? '',
+      notes: editing.notes ?? '',
+      bookmarkNote: editing.bookmarkNote ?? '',
+      freeResource: editing.freeResource,
+    }
+  }
 
-  const [draft, setDraft] = useState<LearningItemDraft>({
-    title: '',
-    type: 'course',
-    skillId: skills[0]?.id ?? '',
+  const url = prefillSourceUrl ?? ''
+  const found = detectSource(url)
+  return {
+    title: prefillTitle ?? '',
+    type: found?.type ?? 'course',
+    skillId: defaultSkillId,
     status: defaultStatus,
     priority: 'medium',
     estimatedMinutes: 30,
     dueDate: null,
-    sourceUrl: '',
+    sourceUrl: url,
     notes: '',
+    bookmarkNote: '',
     freeResource: false,
-  })
-  const [expanded, setExpanded] = useState(false)
-  const [detected, setDetected] = useState<DetectedSource | null>(null)
+  }
+}
+
+function ItemComposerPanel({
+  editing,
+  skills,
+}: {
+  editing: LearningItem | null
+  skills: Skill[]
+}) {
+  const { defaultStatus, prefillTitle, prefillSourceUrl, closeComposer, notify } = useComposer()
+  const { saveItem } = useStudy()
+
+  const [draft, setDraft] = useState<LearningItemDraft>(() =>
+    buildInitialDraft(editing, skills, defaultStatus, prefillTitle, prefillSourceUrl),
+  )
+  const [expanded, setExpanded] = useState(() => Boolean(editing) || Boolean(prefillSourceUrl))
+  const [detected, setDetected] = useState<DetectedSource | null>(() =>
+    detectSource(editing?.sourceUrl ?? prefillSourceUrl ?? ''),
+  )
   const [error, setError] = useState('')
   const titleRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
 
-  const editing = editingId ? items.find((item) => item.id === editingId) ?? null : null
+  useDialogFocus(panelRef, true, closeComposer)
+
+  useEffect(() => {
+    const focusTimer = window.setTimeout(() => titleRef.current?.focus(), 80)
+    return () => window.clearTimeout(focusTimer)
+  }, [])
 
   const patch = (values: Partial<LearningItemDraft>) =>
     setDraft((current) => ({ ...current, ...values }))
-
-  // Reset the form whenever the drawer opens, so it always matches the item.
-  useEffect(() => {
-    if (!isOpen) return
-
-    if (editingId) {
-      const item = items.find((entry) => entry.id === editingId)
-      setDraft({
-        title: item?.title ?? '',
-        type: item?.type ?? 'course',
-        skillId: item?.skillId ?? skills[0]?.id ?? '',
-        status: item?.status ?? 'up-next',
-        priority: item?.priority ?? 'medium',
-        estimatedMinutes: item?.estimatedMinutes ?? 30,
-        dueDate: item?.dueDate ?? null,
-        sourceUrl: item?.sourceUrl ?? '',
-        notes: item?.notes ?? '',
-        freeResource: item?.freeResource ?? false,
-      })
-      setDetected(detectSource(item?.sourceUrl ?? ''))
-      setExpanded(true)
-    } else {
-      const url = prefillSourceUrl ?? ''
-      const found = detectSource(url)
-      setDraft({
-        title: prefillTitle ?? '',
-        type: found?.type ?? 'course',
-        skillId: skills[0]?.id ?? '',
-        status: defaultStatus,
-        priority: 'medium',
-        estimatedMinutes: 30,
-        dueDate: null,
-        sourceUrl: url,
-        notes: '',
-        freeResource: false,
-      })
-      setDetected(found)
-      setExpanded(Boolean(url))
-    }
-
-    setError('')
-    const focusTimer = window.setTimeout(() => titleRef.current?.focus(), 80)
-    return () => window.clearTimeout(focusTimer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, editingId, defaultStatus, prefillTitle, prefillSourceUrl])
-
-  useEffect(() => {
-    if (!isOpen) return
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        closeComposer()
-      }
-      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-        event.preventDefault()
-        formRef.current?.requestSubmit()
-      }
-    }
-
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isOpen, closeComposer])
-
-  useEffect(() => {
-    if (!isOpen) return
-
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-    }
-  }, [isOpen])
-
-  if (!isOpen) return null
 
   const skillName = skills.find((skill) => skill.id === draft.skillId)?.name ?? 'No skill'
   const summary = `${itemTypeMeta[draft.type].label} · ${skillName} · ${draft.priority} priority${
@@ -181,7 +150,17 @@ export function ItemComposer() {
         className="animate-fade absolute inset-0 cursor-default bg-ink/20 backdrop-blur-[2px]"
       />
 
-      <div className="animate-slide-in relative flex h-full w-full flex-col border-l border-line bg-surface shadow-lift sm:max-w-[440px]">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            event.preventDefault()
+            formRef.current?.requestSubmit()
+          }
+        }}
+        className="animate-slide-in relative flex h-full w-full flex-col border-l border-line bg-surface shadow-lift sm:max-w-[440px]"
+      >
         <header className="flex items-start justify-between gap-4 border-b border-line/70 px-5 py-4">
           <div className="min-w-0">
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -208,7 +187,10 @@ export function ItemComposer() {
                 id="item-title"
                 ref={titleRef}
                 value={draft.title}
-                onChange={(event) => patch({ title: event.target.value })}
+                onChange={(event) => {
+                  setError('')
+                  patch({ title: event.target.value })
+                }}
                 placeholder="e.g. CS50P — Regular expressions"
                 autoComplete="off"
                 className="mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2.5 text-[14px] font-medium text-ink transition-colors duration-200 placeholder:font-normal placeholder:text-muted/70 focus:border-accent focus:bg-surface"
@@ -390,6 +372,16 @@ export function ItemComposer() {
                   </div>
                 </div>
 
+                <Field label="Bookmark note (optional)" htmlFor="item-bookmark-note">
+                  <input
+                    id="item-bookmark-note"
+                    value={draft.bookmarkNote ?? ''}
+                    onChange={(event) => patch({ bookmarkNote: event.target.value })}
+                    placeholder="Why you saved this — shown on your Bookmarks page"
+                    className={fieldClass}
+                  />
+                </Field>
+
                 <Field label="Notes" htmlFor="item-notes">
                   <textarea
                     id="item-notes"
@@ -421,7 +413,7 @@ export function ItemComposer() {
               <button
                 type="submit"
                 disabled={!draft.title.trim()}
-                className="ml-auto h-9 rounded-xl bg-accent px-4 text-[12.5px] font-semibold text-white transition-all duration-200 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#15132e]"
+                className="ml-auto h-9 rounded-xl bg-accent px-4 text-[12.5px] font-semibold text-white transition-all duration-200 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40 dark:text-canvas"
               >
                 {editing ? 'Save changes' : 'Add item'}
               </button>
@@ -442,4 +434,16 @@ export function ItemComposer() {
       </div>
     </div>
   )
+}
+
+export function ItemComposer() {
+  const { isOpen, editingId, defaultStatus, prefillTitle, prefillSourceUrl } = useComposer()
+  const { items, dashboard } = useStudy()
+  if (!isOpen) return null
+
+  const editing = editingId ? items.find((item) => item.id === editingId) ?? null : null
+  const skills = dashboard?.skills ?? []
+  const panelKey = `${editing?.id ?? 'new'}:${defaultStatus}:${prefillTitle ?? ''}:${prefillSourceUrl ?? ''}`
+
+  return <ItemComposerPanel key={panelKey} editing={editing} skills={skills} />
 }

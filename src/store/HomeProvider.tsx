@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Outlet } from 'react-router-dom'
-import { toISODate } from '../lib/date'
+import { useClock } from './clock-context'
 import { HomeContext, type HomeStatus } from './home-context'
 import { useMoney } from './money-context'
 import { useProjects } from './projects-context'
@@ -10,9 +10,9 @@ import { useProjects } from './projects-context'
  * collection keeps a single shared listener across the app.
  */
 export function HomeProvider() {
+  const { today } = useClock()
   const { status: moneyStatus, entries, loans, recurring, reload: reloadMoney } = useMoney()
   const { status: projectsStatus, projects, tasks, reload: reloadProjects } = useProjects()
-  const [today] = useState(() => toISODate(new Date()))
 
   const status: HomeStatus =
     moneyStatus === 'error' || projectsStatus === 'error'

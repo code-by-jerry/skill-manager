@@ -8,7 +8,7 @@ import { MoneyStat } from '../../components/money/MoneyStat'
 import { MonthStepper } from '../../components/money/Steppers'
 import { Card, CardHeader } from '../../components/ui/card'
 import { EmptyState } from '../../components/ui/empty-state'
-import { addDays, addMonths, startOfMonth, startOfWeek, toISODate } from '../../lib/date'
+import { addDays, addMonths, startOfMonth, startOfWeek } from '../../lib/date'
 import {
   entriesOn,
   inRange,
@@ -20,9 +20,11 @@ import {
 import { formatCompactMoney, formatMoney } from '../../lib/money/format'
 import { isRecurringDue } from '../../lib/money/loans'
 import { entryLabel } from '../../lib/money/meta'
+import { useClock } from '../../store/clock-context'
 import { useMoney } from '../../store/money-context'
 
 export function MoneyOverviewPage() {
+  const { today: todayKey, todayDate } = useClock()
   const {
     status,
     entries,
@@ -32,8 +34,7 @@ export function MoneyOverviewPage() {
     deleteEntry,
     generateRecurringEntries,
   } = useMoney()
-  const [month, setMonth] = useState(startOfMonth(new Date()))
-  const [todayRef] = useState(() => new Date())
+  const [month, setMonth] = useState(() => startOfMonth(todayDate))
 
   const monthEntries = useMemo(
     () => inRange(entries, month, addMonths(month, 1)),
@@ -43,15 +44,14 @@ export function MoneyOverviewPage() {
   const allTime = useMemo(() => totalsFor(entries), [entries])
 
   const dueRecurring = useMemo(
-    () => recurring.filter((item) => isRecurringDue(item, todayRef)),
-    [recurring, todayRef],
+    () => recurring.filter((item) => isRecurringDue(item, todayDate)),
+    [recurring, todayDate],
   )
 
-  const todayKey = toISODate(new Date())
   const today = useMemo(() => totalsFor(entriesOn(entries, todayKey)), [entries, todayKey])
 
   const weeks = useMemo(() => {
-    const thisWeek = startOfWeek(new Date())
+    const thisWeek = startOfWeek(todayDate)
     return Array.from({ length: 8 }, (_, index) => {
       const start = addDays(thisWeek, (index - 7) * 7)
       const weekTotals = totalsFor(inRange(entries, start, addDays(start, 7)))
@@ -62,7 +62,7 @@ export function MoneyOverviewPage() {
         highlight: index === 7,
       }
     })
-  }, [entries])
+  }, [entries, todayDate])
 
   const categories = useMemo(() => spendBreakdown(monthEntries).slice(0, 5), [monthEntries])
   const nonSpendOut = useMemo(() => nonSpendOutBreakdown(monthEntries), [monthEntries])
@@ -225,7 +225,7 @@ export function MoneyOverviewPage() {
             <div>
               <h2 className="text-[15px] font-semibold tracking-[-0.015em]">Today</h2>
               <p className="mt-1 text-[12px] text-muted">
-                {new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'short' })}
+                {todayDate.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'short' })}
               </p>
             </div>
             <button

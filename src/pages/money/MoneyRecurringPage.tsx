@@ -11,9 +11,11 @@ import { cn } from '../../lib/cn'
 import { formatSignedMoney } from '../../lib/money/format'
 import { isRecurringDue } from '../../lib/money/loans'
 import { entryLabel, methodMeta } from '../../lib/money/meta'
+import { useClock } from '../../store/clock-context'
 import { useMoney } from '../../store/money-context'
 
 export function MoneyRecurringPage() {
+  const { todayDate: todayRef } = useClock()
   const {
     status,
     recurring,
@@ -24,7 +26,6 @@ export function MoneyRecurringPage() {
     generateRecurringEntries,
   } = useMoney()
 
-  const [todayRef] = useState(() => new Date())
   const [dialogState, setDialogState] = useState<{ open: boolean; item: RecurringEntry | null }>({
     open: false,
     item: null,

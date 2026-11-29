@@ -1,5 +1,6 @@
 import type { BadgeTone } from '../../components/ui/badge'
 import type { Project, ProjectColor, ProjectTask, TaskPriority, TaskStatus } from '../../data/projects/types'
+import { addDays, parseISODate, startOfWeek, toISODate } from '../date'
 
 export const taskColumns: TaskStatus[] = ['todo', 'doing', 'blocked', 'done']
 
@@ -16,6 +17,15 @@ export const taskPriorityMeta: Record<TaskPriority, { label: string; tone: Badge
   high: { label: 'High', tone: 'danger' },
 }
 
+export const projectColors: ProjectColor[] = ['accent', 'info', 'success', 'warning']
+
+export const projectColorLabels: Record<ProjectColor, string> = {
+  accent: 'Indigo',
+  info: 'Blue',
+  success: 'Green',
+  warning: 'Amber',
+}
+
 export const projectColorStyles: Record<ProjectColor, { dot: string; soft: string; text: string }> = {
   accent: { dot: 'bg-accent', soft: 'bg-accent-soft', text: 'text-accent-ink' },
   info: { dot: 'bg-info', soft: 'bg-info-soft', text: 'text-info' },
@@ -29,9 +39,29 @@ export const projectStatusMeta: Record<Project['status'], { label: string; tone:
   done: { label: 'Done', tone: 'neutral' },
 }
 
-export function isOverdue(dueDate: string | null) {
+export type TaskDueFilter = 'all' | 'today' | 'this-week' | 'overdue' | 'no-date'
+
+export function isOverdue(dueDate: string | null, today = toISODate(new Date())) {
   if (!dueDate) return false
-  return dueDate < new Date().toISOString().slice(0, 10)
+  return dueDate < today
+}
+
+export function matchesTaskDueFilter(
+  task: Pick<ProjectTask, 'dueDate' | 'status'>,
+  filter: TaskDueFilter,
+  today: string,
+): boolean {
+  if (filter === 'all') return true
+  if (filter === 'no-date') return task.dueDate === null
+  if (!task.dueDate) return false
+  if (filter === 'today') return task.dueDate === today
+  if (filter === 'overdue') return task.status !== 'done' && task.dueDate < today
+
+  // 'this-week': Monday through Sunday of `today`'s week
+  const weekStart = startOfWeek(parseISODate(today))
+  const weekStartKey = toISODate(weekStart)
+  const weekEndKey = toISODate(addDays(weekStart, 6))
+  return task.dueDate >= weekStartKey && task.dueDate <= weekEndKey
 }
 
 export function taskDone(task: ProjectTask) {

@@ -354,6 +354,7 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
         title,
         sourceUrl: draft.sourceUrl.trim() || undefined,
         notes: draft.notes.trim() || undefined,
+        bookmarkNote: draft.bookmarkNote?.trim() || undefined,
       }
 
       if (itemId) {

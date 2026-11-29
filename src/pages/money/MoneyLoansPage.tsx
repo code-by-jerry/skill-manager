@@ -19,6 +19,7 @@ import {
   nextLoanDueDate,
   remainingLoanAmount,
 } from '../../lib/money/loans'
+import { useClock } from '../../store/clock-context'
 import { useMoney } from '../../store/money-context'
 
 function dueRelativeLabel(daysAway: number | null): string {
@@ -32,6 +33,7 @@ function dueRelativeLabel(daysAway: number | null): string {
 }
 
 export function MoneyLoansPage() {
+  const { todayDate: todayRef } = useClock()
   const {
     status,
     loans,
@@ -43,7 +45,6 @@ export function MoneyLoansPage() {
     markLoanEmiPaid,
   } = useMoney()
 
-  const [todayRef] = useState(() => new Date())
   const [dialogState, setDialogState] = useState<{ open: boolean; loan: Loan | null }>({
     open: false,
     loan: null,

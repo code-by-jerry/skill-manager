@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Milestone, MilestoneDraft } from '../../data/types'
+import { useDialogFocus } from '../../lib/useDialogFocus'
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
@@ -39,25 +40,9 @@ export function MilestoneDialog({
     dueDate: milestone?.dueDate ?? null,
   })
   const [error, setError] = useState('')
+  const dialogRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  useEffect(() => {
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-    }
-  }, [])
+  useDialogFocus(dialogRef, true, onClose)
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -85,7 +70,11 @@ export function MilestoneDialog({
         className="animate-fade absolute inset-0 cursor-default bg-ink/20 backdrop-blur-[2px]"
       />
 
-      <div className="animate-rise relative w-full max-w-[380px] rounded-card border border-line bg-surface p-5 shadow-lift">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="animate-rise relative w-full max-w-[380px] rounded-card border border-line bg-surface p-5 shadow-lift"
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">

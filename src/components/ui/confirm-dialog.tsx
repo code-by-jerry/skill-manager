@@ -1,6 +1,7 @@
 import { AlertTriangle } from 'lucide-react'
-import { useEffect } from 'react'
+import { useRef } from 'react'
 import { cn } from '../../lib/cn'
+import { useDialogFocus } from '../../lib/useDialogFocus'
 
 export function ConfirmDialog({
   title,
@@ -19,24 +20,8 @@ export function ConfirmDialog({
   onConfirm: () => void
   onCancel: () => void
 }) {
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onCancel()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onCancel])
-
-  useEffect(() => {
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-    }
-  }, [])
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef, true, onCancel)
 
   return (
     <div
@@ -54,7 +39,11 @@ export function ConfirmDialog({
         className="animate-fade absolute inset-0 cursor-default bg-ink/20 backdrop-blur-[2px]"
       />
 
-      <div className="animate-rise relative w-full max-w-[380px] rounded-card border border-line bg-surface p-5 shadow-lift">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="animate-rise relative w-full max-w-[380px] rounded-card border border-line bg-surface p-5 shadow-lift"
+      >
         <span className="grid size-10 place-items-center rounded-2xl bg-danger-soft text-danger">
           <AlertTriangle className="size-5" strokeWidth={1.9} aria-hidden="true" />
         </span>
@@ -84,7 +73,7 @@ export function ConfirmDialog({
               'ml-auto h-9 rounded-xl px-4 text-[12.5px] font-semibold text-white transition-opacity duration-200 hover:opacity-90',
               confirmTone === 'danger'
                 ? 'bg-danger'
-                : 'bg-accent dark:text-[#15132e]',
+                : 'bg-accent dark:text-canvas',
             )}
           >
             {confirmLabel}

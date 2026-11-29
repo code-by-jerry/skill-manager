@@ -2,7 +2,8 @@ import { X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Loan, LoanDraft, LoanStatus } from '../../data/money/types'
 import { cn } from '../../lib/cn'
-import { toISODate } from '../../lib/date'
+import { useDialogFocus } from '../../lib/useDialogFocus'
+import { useClock } from '../../store/clock-context'
 
 const fieldClass =
   'h-9 w-full rounded-xl border border-line bg-surface px-3 text-[12.5px] text-ink placeholder:text-muted/70 transition-colors focus-visible:border-accent focus-visible:outline-none'
@@ -31,6 +32,7 @@ interface LoanDialogProps {
 }
 
 export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
+  const { today } = useClock()
   const [draft, setDraft] = useState<LoanDraft>(() =>
     loan
       ? {
@@ -52,41 +54,20 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
           dayOfMonth: 5,
           totalEmis: 12,
           paidEmis: 0,
-          startDate: toISODate(new Date()),
+          startDate: today,
           status: 'active',
         },
   )
   const [error, setError] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  useDialogFocus(panelRef, true, onClose)
 
   useEffect(() => {
     const timer = window.setTimeout(() => nameRef.current?.focus(), 80)
     return () => window.clearTimeout(timer)
-  }, [])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onClose()
-      }
-      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-        event.preventDefault()
-        formRef.current?.requestSubmit()
-      }
-    }
-
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  useEffect(() => {
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-    }
   }, [])
 
   const patch = (values: Partial<LoanDraft>) =>
@@ -150,7 +131,17 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
         className="animate-fade absolute inset-0 cursor-default bg-ink/20 backdrop-blur-[2px]"
       />
 
-      <div className="animate-slide-in relative flex h-full w-full flex-col border-l border-line bg-surface shadow-lift sm:max-w-[440px]">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            event.preventDefault()
+            formRef.current?.requestSubmit()
+          }
+        }}
+        className="animate-slide-in relative flex h-full w-full flex-col border-l border-line bg-surface shadow-lift sm:max-w-[440px]"
+      >
         <header className="flex items-start justify-between gap-4 border-b border-line/70 px-5 py-4">
           <div className="min-w-0">
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -258,9 +249,7 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
                   id="loan-start"
                   type="date"
                   value={draft.startDate}
-                  onChange={(event) =>
-                    patch({ startDate: event.target.value || toISODate(new Date()) })
-                  }
+                  onChange={(event) => patch({ startDate: event.target.value || today })}
                   className={fieldClass}
                 />
               </Field>

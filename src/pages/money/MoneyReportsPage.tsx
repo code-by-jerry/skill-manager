@@ -1,11 +1,12 @@
 import { ArrowRight, Download } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { InOutBars, InOutLegend, Donut, chartColors } from '../../components/money/charts'
+import { InOutBars, InOutLegend, Donut } from '../../components/money/charts'
 import { MoneyError, MoneyPageSkeleton } from '../../components/money/MoneyStates'
 import { MoneyStat } from '../../components/money/MoneyStat'
 import { Card, CardHeader } from '../../components/ui/card'
 import { cn } from '../../lib/cn'
-import { addMonths, fromMonthKey, startOfMonth, toISODate } from '../../lib/date'
+import { addMonths, fromMonthKey, startOfMonth } from '../../lib/date'
+import { chartColors } from '../../lib/money/chart-colors'
 import {
   categoryMatrix,
   inRange,
@@ -18,12 +19,14 @@ import {
 import { exportMoneyCsv } from '../../lib/money/export'
 import { formatCompactMoney, formatMoney } from '../../lib/money/format'
 import { methodMeta } from '../../lib/money/meta'
+import { useClock } from '../../store/clock-context'
 import { useComposer } from '../../store/composer-context'
 import { useMoney } from '../../store/money-context'
 
 const ranges = [3, 6, 12, 24] as const
 
 export function MoneyReportsPage() {
+  const { today, todayDate } = useClock()
   const {
     status,
     entries,
@@ -37,13 +40,13 @@ export function MoneyReportsPage() {
   const { notify } = useComposer()
   const [months, setMonths] = useState<(typeof ranges)[number]>(6)
 
-  const start = addMonths(startOfMonth(new Date()), -(months - 1))
-  const end = addMonths(startOfMonth(new Date()), 1)
+  const start = addMonths(startOfMonth(todayDate), -(months - 1))
+  const end = addMonths(startOfMonth(todayDate), 1)
 
   const rangeEntries = useMemo(() => inRange(entries, start, end), [entries, start, end])
   const totals = useMemo(() => totalsFor(rangeEntries), [rangeEntries])
-  const trend = useMemo(() => monthlyTrend(entries, months), [entries, months])
-  const matrix = useMemo(() => categoryMatrix(entries, months), [entries, months])
+  const trend = useMemo(() => monthlyTrend(entries, months, todayDate), [entries, months, todayDate])
+  const matrix = useMemo(() => categoryMatrix(entries, months, todayDate), [entries, months, todayDate])
   const people = useMemo(() => peopleLedger(entries), [entries])
   const methods = useMemo(() => methodSplit(rangeEntries), [rangeEntries])
   const categories = useMemo(() => spendBreakdown(rangeEntries), [rangeEntries])
@@ -56,7 +59,7 @@ export function MoneyReportsPage() {
 
   const settle = (person: string, direction: 'receivable' | 'payable', amount: number) => {
     addEntry({
-      date: toISODate(new Date()),
+      date: today,
       direction: direction === 'receivable' ? 'in' : 'out',
       kind: direction === 'receivable' ? 'lent-repaid' : 'borrowed-repaid',
       category: 'other',

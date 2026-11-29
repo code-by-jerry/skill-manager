@@ -313,8 +313,12 @@ export interface MonthPoint {
   expense: number
 }
 
-export function monthlyTrend(entries: MoneyEntry[], monthCount: number): MonthPoint[] {
-  const current = startOfMonth(new Date())
+export function monthlyTrend(
+  entries: MoneyEntry[],
+  monthCount: number,
+  referenceDate = new Date(),
+): MonthPoint[] {
+  const current = startOfMonth(referenceDate)
   const points: MonthPoint[] = []
 
   for (let index = monthCount - 1; index >= 0; index -= 1) {
@@ -344,11 +348,15 @@ export interface CategoryMonthRow {
 }
 
 /** Categories down, months across — the report that shows drift. */
-export function categoryMatrix(entries: MoneyEntry[], monthCount: number): {
+export function categoryMatrix(
+  entries: MoneyEntry[],
+  monthCount: number,
+  referenceDate = new Date(),
+): {
   months: string[]
   rows: CategoryMonthRow[]
 } {
-  const current = startOfMonth(new Date())
+  const current = startOfMonth(referenceDate)
   const months: string[] = []
   const buckets: Array<{ key: string; label: string; start: Date; end: Date }> = []
 

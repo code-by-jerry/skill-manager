@@ -16,13 +16,15 @@ import {
 } from '../../lib/money/aggregate'
 import { formatCompactMoney, formatMoney } from '../../lib/money/format'
 import { methodMeta } from '../../lib/money/meta'
+import { useClock } from '../../store/clock-context'
 import { useMoney } from '../../store/money-context'
 
 const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 export function MoneyMonthlyPage() {
+  const { todayDate } = useClock()
   const { status, entries, reload, openComposer } = useMoney()
-  const [month, setMonth] = useState(startOfMonth(new Date()))
+  const [month, setMonth] = useState(() => startOfMonth(todayDate))
 
   const start = startOfMonth(month)
   const end = addMonths(start, 1)

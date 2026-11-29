@@ -1,15 +1,14 @@
 import { X } from 'lucide-react'
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { GoalSummary, Skill, StudyGoalDraft } from '../../data/types'
 import { cn } from '../../lib/cn'
 import { addDays, toISODate } from '../../lib/date'
+import { useDialogFocus } from '../../lib/useDialogFocus'
+import { useClock } from '../../store/clock-context'
 import { Checkbox } from '../ui/checkbox'
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
-
-/** Computed once at module load — a sensible default, not a render-time clock read. */
-const DEFAULT_TARGET_DATE = toISODate(addDays(new Date(), 180))
 
 function Field({
   label,
@@ -42,32 +41,17 @@ export function GoalDialog({
   onClose: () => void
   onSave: (draft: StudyGoalDraft) => void
 }) {
+  const { todayDate } = useClock()
   const [draft, setDraft] = useState<StudyGoalDraft>({
     title: goal?.title ?? '',
     description: goal?.description ?? '',
-    targetDate: goal?.targetDate ?? DEFAULT_TARGET_DATE,
+    targetDate: goal?.targetDate ?? toISODate(addDays(todayDate, 180)),
     skillIds: goal?.skills.map((skill) => skill.id) ?? [],
   })
   const [error, setError] = useState('')
+  const dialogRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  useEffect(() => {
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-    }
-  }, [])
+  useDialogFocus(dialogRef, true, onClose)
 
   const toggleSkill = (skillId: string) => {
     setDraft((current) => ({
@@ -104,7 +88,11 @@ export function GoalDialog({
         className="animate-fade absolute inset-0 cursor-default bg-ink/20 backdrop-blur-[2px]"
       />
 
-      <div className="animate-rise relative flex max-h-[85vh] w-full max-w-[440px] flex-col rounded-card border border-line bg-surface p-5 shadow-lift">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="animate-rise relative flex max-h-[85vh] w-full max-w-[440px] flex-col rounded-card border border-line bg-surface p-5 shadow-lift"
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">

@@ -1,5 +1,5 @@
 import { PencilLine, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { createElement, useState } from 'react'
 import type { MoneyEntry } from '../../data/money/types'
 import { cn } from '../../lib/cn'
 import { formatSignedMoney } from '../../lib/money/format'
@@ -16,7 +16,6 @@ export function MoneyEntryRow({
   onDelete: (entry: MoneyEntry) => void
 }) {
   const [confirming, setConfirming] = useState(false)
-  const Icon = entryIcon(entry.kind, entry.category)
   const MethodIcon = methodMeta[entry.method].icon
   const incoming = entry.direction === 'in'
 
@@ -55,7 +54,11 @@ export function MoneyEntryRow({
           incoming ? 'bg-success-soft text-success' : 'bg-soft text-ink-soft',
         )}
       >
-        <Icon className="size-4" strokeWidth={1.9} aria-hidden="true" />
+        {createElement(entryIcon(entry.kind, entry.category), {
+          className: 'size-4',
+          strokeWidth: 1.9,
+          'aria-hidden': true,
+        })}
       </span>
 
       <div className="min-w-0 flex-1">

@@ -1,15 +1,16 @@
 import { ChevronDown, X } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type {
   MoneyDirection,
+  MoneyEntry,
   MoneyEntryDraft,
   MoneyKind,
   MoneyMethod,
   SpendCategory,
 } from '../../data/money/types'
-import { toISODate } from '../../lib/date'
 import { cn } from '../../lib/cn'
 import { orderedKinds } from '../../lib/money/aggregate'
+import { formatMoney } from '../../lib/money/format'
 import {
   categoryMeta,
   expenseCategories,
@@ -18,7 +19,8 @@ import {
   methods,
   needsPerson,
 } from '../../lib/money/meta'
-import { formatMoney } from '../../lib/money/format'
+import { useDialogFocus } from '../../lib/useDialogFocus'
+import { useClock } from '../../store/clock-context'
 import { useComposer } from '../../store/composer-context'
 import { useMoney } from '../../store/money-context'
 import { useProjects } from '../../store/projects-context'
@@ -51,81 +53,61 @@ const emptyDraft = (date: string, direction: MoneyDirection, kind?: MoneyKind): 
   loanId: '',
 })
 
-export function MoneyComposer() {
-  const { composer, entries, closeComposer, addEntry, updateEntry } = useMoney()
+function buildInitialDraft(
+  editing: MoneyEntry | null,
+  today: string,
+  date: string | null,
+  direction: MoneyDirection | null,
+  kind: MoneyKind | null,
+): MoneyEntryDraft {
+  if (editing) {
+    return {
+      date: editing.date,
+      time: editing.time ?? '',
+      direction: editing.direction,
+      kind: editing.kind,
+      category: editing.category ?? 'food',
+      method: editing.method,
+      amount: editing.amount,
+      note: editing.note ?? '',
+      person: editing.person ?? '',
+      projectId: editing.projectId ?? '',
+      loanId: editing.loanId ?? '',
+    }
+  }
+
+  return emptyDraft(date ?? today, direction ?? 'out', kind ?? undefined)
+}
+
+function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
+  const { composer, closeComposer, addEntry, updateEntry } = useMoney()
   const { projects } = useProjects()
   const { notify } = useComposer()
+  const { today } = useClock()
 
-  const editing = composer.entryId ? entries.find((entry) => entry.id === composer.entryId) ?? null : null
+  const selectableProjects = useMemo(
+    () =>
+      projects.filter(
+        (project) => !project.archived || project.id === editing?.projectId,
+      ),
+    [projects, editing?.projectId],
+  )
 
   const [draft, setDraft] = useState<MoneyEntryDraft>(() =>
-    emptyDraft(toISODate(new Date()), 'out'),
+    buildInitialDraft(editing, today, composer.date, composer.direction, composer.kind),
   )
   const [error, setError] = useState('')
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useState(() => Boolean(editing) || !composer.date)
   const amountRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  useDialogFocus(panelRef, true, closeComposer)
 
   useEffect(() => {
-    if (!composer.open) return
-
-    if (composer.entryId) {
-      const entry = entries.find((item) => item.id === composer.entryId)
-      setDraft({
-        date: entry?.date ?? toISODate(new Date()),
-        time: entry?.time ?? '',
-        direction: entry?.direction ?? 'out',
-        kind: entry?.kind ?? 'expense',
-        category: entry?.category ?? 'food',
-        method: entry?.method ?? 'upi',
-        amount: entry?.amount ?? 0,
-        note: entry?.note ?? '',
-        person: entry?.person ?? '',
-        projectId: entry?.projectId ?? '',
-        loanId: entry?.loanId ?? '',
-      })
-      setExpanded(true)
-    } else {
-      const direction = composer.direction ?? 'out'
-      setDraft(emptyDraft(composer.date ?? toISODate(new Date()), direction, composer.kind ?? undefined))
-      setExpanded(!composer.date)
-    }
-
-    setError('')
-    const focusTimer = window.setTimeout(() => amountRef.current?.focus(), 90)
+    const focusTimer = window.setTimeout(() => amountRef.current?.focus(), 80)
     return () => window.clearTimeout(focusTimer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [composer.open, composer.entryId, composer.date, composer.direction, composer.kind])
-
-  useEffect(() => {
-    if (!composer.open) return
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        closeComposer()
-      }
-      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-        event.preventDefault()
-        formRef.current?.requestSubmit()
-      }
-    }
-
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [composer.open, closeComposer])
-
-  useEffect(() => {
-    if (!composer.open) return
-
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-    }
-  }, [composer.open])
-
-  if (!composer.open) return null
+  }, [])
 
   const patch = (values: Partial<MoneyEntryDraft>) =>
     setDraft((current) => ({ ...current, ...values }))
@@ -144,7 +126,12 @@ export function MoneyComposer() {
       return
     }
 
-    const kind = kindMeta[draft.kind].direction === draft.direction ? draft.kind : (draft.direction === 'in' ? 'salary' : 'expense')
+    const kind =
+      kindMeta[draft.kind].direction === draft.direction
+        ? draft.kind
+        : draft.direction === 'in'
+          ? 'salary'
+          : 'expense'
     const next = { ...draft, kind }
 
     if (editing) {
@@ -182,7 +169,17 @@ export function MoneyComposer() {
         className="animate-fade absolute inset-0 cursor-default bg-ink/20 backdrop-blur-[2px]"
       />
 
-      <div className="animate-slide-in relative flex h-full w-full flex-col border-l border-line bg-surface shadow-lift sm:max-w-[440px]">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            event.preventDefault()
+            formRef.current?.requestSubmit()
+          }
+        }}
+        className="animate-slide-in relative flex h-full w-full flex-col border-l border-line bg-surface shadow-lift sm:max-w-[440px]"
+      >
         <header className="flex items-start justify-between gap-4 border-b border-line/70 px-5 py-4">
           <div className="min-w-0">
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -240,7 +237,10 @@ export function MoneyComposer() {
                 min={1}
                 step={1}
                 value={draft.amount || ''}
-                onChange={(event) => patch({ amount: Number(event.target.value) })}
+                onChange={(event) => {
+                  setError('')
+                  patch({ amount: Number(event.target.value) })
+                }}
                 placeholder="0"
                 className="h-14 w-full bg-transparent text-[28px] font-semibold tracking-[-0.03em] text-ink outline-none placeholder:text-muted/50"
               />
@@ -334,7 +334,7 @@ export function MoneyComposer() {
                       id="money-date"
                       type="date"
                       value={draft.date}
-                      onChange={(event) => patch({ date: event.target.value || toISODate(new Date()) })}
+                      onChange={(event) => patch({ date: event.target.value || today })}
                       className={fieldClass}
                     />
                   </Field>
@@ -369,7 +369,7 @@ export function MoneyComposer() {
                     className={fieldClass}
                   >
                     <option value="">No project</option>
-                    {projects.map((project) => (
+                    {selectableProjects.map((project) => (
                       <option key={project.id} value={project.id}>
                         {project.name}
                       </option>
@@ -407,7 +407,7 @@ export function MoneyComposer() {
               <button
                 type="submit"
                 disabled={!draft.amount || draft.amount <= 0}
-                className="ml-auto h-9 rounded-xl bg-accent px-4 text-[12.5px] font-semibold text-white transition-all duration-200 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#15132e]"
+                className="ml-auto h-9 rounded-xl bg-accent px-4 text-[12.5px] font-semibold text-white transition-all duration-200 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40 dark:text-canvas"
               >
                 {editing ? 'Save changes' : 'Add entry'}
               </button>
@@ -423,4 +423,14 @@ export function MoneyComposer() {
       </div>
     </div>
   )
+}
+
+export function MoneyComposer() {
+  const { composer, entries } = useMoney()
+  if (!composer.open) return null
+
+  const editing = composer.entryId ? entries.find((entry) => entry.id === composer.entryId) ?? null : null
+  const panelKey = `${editing?.id ?? 'new'}:${composer.date ?? ''}:${composer.direction ?? ''}:${composer.kind ?? ''}`
+
+  return <MoneyComposerPanel key={panelKey} editing={editing} />
 }

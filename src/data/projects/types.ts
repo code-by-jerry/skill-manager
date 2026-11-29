@@ -9,6 +9,7 @@ export interface Project {
   status: ProjectStatus
   color: ProjectColor
   dueDate: string | null
+  archived?: boolean
   createdAt: string
 }
 
@@ -52,6 +53,8 @@ export interface TaskDraft {
 export interface ProjectDraft {
   name: string
   description: string
+  color?: ProjectColor
+  status?: ProjectStatus
   dueDate: string | null
 }
 

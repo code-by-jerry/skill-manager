@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { addDays, addMonths, isSameDay, startOfWeek } from '../../lib/date'
 import { cn } from '../../lib/cn'
+import { useClock } from '../../store/clock-context'
 
 const buttonClass =
   'grid size-7 place-items-center rounded-lg border border-line bg-surface text-muted transition-colors hover:bg-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-40'
@@ -14,8 +15,9 @@ export function MonthStepper({
   onChange: (next: Date) => void
   className?: string
 }) {
-  const now = new Date()
-  const isCurrent = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth()
+  const { todayDate } = useClock()
+  const isCurrent =
+    month.getFullYear() === todayDate.getFullYear() && month.getMonth() === todayDate.getMonth()
 
   return (
     <div className={cn('inline-flex items-center gap-1.5', className)}>
@@ -44,8 +46,8 @@ export function MonthStepper({
 }
 
 export function DayStepper({ date, onChange }: { date: Date; onChange: (next: Date) => void }) {
-  const today = new Date()
-  const isToday = isSameDay(date, today)
+  const { todayDate } = useClock()
+  const isToday = isSameDay(date, todayDate)
 
   return (
     <div className="inline-flex flex-wrap items-center gap-1.5">
@@ -72,7 +74,7 @@ export function DayStepper({ date, onChange }: { date: Date; onChange: (next: Da
       {!isToday ? (
         <button
           type="button"
-          onClick={() => onChange(new Date())}
+          onClick={() => onChange(todayDate)}
           className="ml-1 h-7 rounded-lg border border-line px-2.5 text-[11px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
         >
           Today
@@ -83,9 +85,10 @@ export function DayStepper({ date, onChange }: { date: Date; onChange: (next: Da
 }
 
 export function WeekStepper({ week, onChange }: { week: Date; onChange: (next: Date) => void }) {
+  const { todayDate } = useClock()
   const start = startOfWeek(week)
   const end = addDays(start, 6)
-  const thisWeek = startOfWeek(new Date())
+  const thisWeek = startOfWeek(todayDate)
   const isCurrent = isSameDay(start, thisWeek)
   const sameMonth = start.getMonth() === end.getMonth()
 

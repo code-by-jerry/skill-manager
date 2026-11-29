@@ -10,11 +10,13 @@ import { EmptyState } from '../../components/ui/empty-state'
 import { addDays, toISODate } from '../../lib/date'
 import { compareEntriesWithinDay, dailySeries, entriesOn, totalsFor } from '../../lib/money/aggregate'
 import { formatMoney } from '../../lib/money/format'
+import { useClock } from '../../store/clock-context'
 import { useMoney } from '../../store/money-context'
 
 export function MoneyDailyPage() {
+  const { today: todayKey, todayDate } = useClock()
   const { status, entries, reload, openComposer, deleteEntry } = useMoney()
-  const [date, setDate] = useState(new Date())
+  const [date, setDate] = useState(() => todayDate)
 
   const key = toISODate(date)
   const dayEntries = useMemo(
@@ -30,7 +32,7 @@ export function MoneyDailyPage() {
   if (status === 'loading' && entries.length === 0) return <MoneyPageSkeleton />
   if (status === 'error' && entries.length === 0) return <MoneyError onRetry={reload} />
 
-  const isToday = key === toISODate(new Date())
+  const isToday = key === todayKey
 
   return (
     <div className="animate-rise">

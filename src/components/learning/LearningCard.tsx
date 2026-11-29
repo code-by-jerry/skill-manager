@@ -1,11 +1,12 @@
 import { Archive, ArrowRight, Bookmark, CircleCheck, PencilLine } from 'lucide-react'
 import type { DragEvent } from 'react'
 import type { LearningItem } from '../../data/types'
-import { differenceInDays, parseISODate, startOfDay } from '../../lib/date'
+import { differenceInDays, parseISODate } from '../../lib/date'
 import { formatDuration, formatDueDate, formatRelativeDay } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import { itemTypeMeta, priorityMeta } from '../../lib/item-meta'
 import { boardColumns } from '../../lib/learning'
+import { useClock } from '../../store/clock-context'
 import { useComposer } from '../../store/composer-context'
 import { useStudy } from '../../store/study-context'
 import { ActionMenu, type MenuAction } from '../ui/action-menu'
@@ -29,6 +30,7 @@ export function LearningCard({
 }) {
   const { moveItem, toggleBookmark, archiveItem } = useStudy()
   const { notify } = useComposer()
+  const { todayDate } = useClock()
   const meta = itemTypeMeta[item.type]
   const Icon = meta.icon
   const priority = priorityMeta[item.priority]
@@ -36,7 +38,7 @@ export function LearningCard({
   const overdue =
     item.status !== 'completed' &&
     item.dueDate !== null &&
-    differenceInDays(parseISODate(item.dueDate), startOfDay(new Date())) < 0
+    differenceInDays(parseISODate(item.dueDate), todayDate) < 0
 
   const dueLabel =
     item.status === 'completed'

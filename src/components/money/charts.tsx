@@ -90,17 +90,21 @@ export function Donut({
   size?: number
 }) {
   const total = slices.reduce((sum, slice) => sum + slice.value, 0)
-  let cursor = 0
-
-  const stops = slices
+  const { segments } = slices
     .filter((slice) => slice.value > 0)
-    .map((slice) => {
-      const start = (cursor / total) * 100
-      cursor += slice.value
-      const end = (cursor / total) * 100
-      return `${slice.color} ${start}% ${end}%`
-    })
-    .join(', ')
+    .reduce<{ cursor: number; segments: string[] }>(
+      (acc, slice) => {
+        const start = (acc.cursor / total) * 100
+        const nextCursor = acc.cursor + slice.value
+        const end = (nextCursor / total) * 100
+        return {
+          cursor: nextCursor,
+          segments: [...acc.segments, `${slice.color} ${start}% ${end}%`],
+        }
+      },
+      { cursor: 0, segments: [] },
+    )
+  const stops = segments.join(', ')
 
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
@@ -121,5 +125,3 @@ export function Donut({
     </div>
   )
 }
-
-export const chartColors = ['var(--accent)', 'var(--success)', 'var(--warning)', 'var(--info)', 'var(--danger)', 'var(--line-strong)']

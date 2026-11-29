@@ -11,6 +11,7 @@ import {
   taskPriorityMeta,
   taskStatusMeta,
 } from '../../lib/projects/meta'
+import { useClock } from '../../store/clock-context'
 import { ActionMenu, type MenuAction } from '../ui/action-menu'
 import { Badge } from '../ui/badge'
 
@@ -30,14 +31,15 @@ export function TaskCard({
   onEdit: (task: ProjectTask) => void
   onToggleDone: (task: ProjectTask) => void
   onMove: (taskId: string, status: ProjectTask['status']) => void
-  onDelete: (taskId: string) => void
+  onDelete: (task: ProjectTask) => void
   onDragStart?: () => void
   onDragEnd?: () => void
   dragging?: boolean
 }) {
+  const { today } = useClock()
   const priority = taskPriorityMeta[task.priority]
   const due = task.status === 'done' ? null : formatDueDate(task.dueDate)
-  const overdue = task.status !== 'done' && isOverdue(task.dueDate)
+  const overdue = task.status !== 'done' && isOverdue(task.dueDate, today)
   const subtasks = subtaskProgress(task)
   const color = project ? projectColorStyles[project.color] : null
 
@@ -54,7 +56,7 @@ export function TaskCard({
       label: 'Delete task',
       icon: Trash2,
       tone: 'danger' as const,
-      onSelect: () => onDelete(task.id),
+      onSelect: () => onDelete(task),
     },
   ]
 
@@ -94,10 +96,10 @@ export function TaskCard({
             onClick={() => onToggleDone(task)}
             aria-label={task.status === 'done' ? `Reopen ${task.title}` : `Mark ${task.title} done`}
             className={cn(
-              'grid size-7 place-items-center rounded-lg transition-all duration-200 hover:bg-soft',
+              'grid size-8 place-items-center rounded-lg transition-all duration-200 hover:bg-soft sm:size-7',
               task.status === 'done'
                 ? 'text-success'
-                : 'text-muted opacity-0 hover:text-success focus-visible:opacity-100 group-hover:opacity-100',
+                : 'text-muted opacity-100 hover:text-success sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100',
             )}
           >
             <CircleCheck
@@ -107,7 +109,11 @@ export function TaskCard({
               aria-hidden="true"
             />
           </button>
-          <ActionMenu label={`Actions for ${task.title}`} actions={actions} />
+          <ActionMenu
+            label={`Actions for ${task.title}`}
+            triggerClassName="size-8 sm:size-7"
+            actions={actions}
+          />
         </div>
       </div>
 

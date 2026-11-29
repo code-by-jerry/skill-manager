@@ -1,10 +1,11 @@
 import { Archive, ArrowRight, Bookmark, PencilLine } from 'lucide-react'
 import type { LearningItem } from '../../data/types'
-import { differenceInDays, parseISODate, startOfDay } from '../../lib/date'
+import { differenceInDays, parseISODate } from '../../lib/date'
 import { formatDuration, formatDueDate } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import { itemTypeMeta, priorityMeta, statusMeta } from '../../lib/item-meta'
 import { boardColumns } from '../../lib/learning'
+import { useClock } from '../../store/clock-context'
 import { useComposer } from '../../store/composer-context'
 import { useStudy } from '../../store/study-context'
 import { ActionMenu, type MenuAction } from '../ui/action-menu'
@@ -23,6 +24,7 @@ function LearningRow({
 }) {
   const { moveItem, toggleBookmark, archiveItem } = useStudy()
   const { notify } = useComposer()
+  const { todayDate } = useClock()
   const meta = itemTypeMeta[item.type]
   const Icon = meta.icon
   const priority = priorityMeta[item.priority]
@@ -31,7 +33,7 @@ function LearningRow({
   const overdue =
     item.status !== 'completed' &&
     item.dueDate !== null &&
-    differenceInDays(parseISODate(item.dueDate), startOfDay(new Date())) < 0
+    differenceInDays(parseISODate(item.dueDate), todayDate) < 0
 
   const actions: MenuAction[] = [
     { label: 'Edit item', icon: PencilLine, onSelect: () => onEdit(item) },

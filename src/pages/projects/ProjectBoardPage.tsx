@@ -1,12 +1,14 @@
-import { LayoutGrid, List, Plus, SearchX } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { LayoutGrid, List, Plus, Search, SearchX, X } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { TaskCard } from '../../components/projects/TaskCard'
+import { ActionMenu } from '../../components/ui/action-menu'
 import { Badge } from '../../components/ui/badge'
 import { Card, CardHeader } from '../../components/ui/card'
+import { ConfirmDialog } from '../../components/ui/confirm-dialog'
 import { EmptyState } from '../../components/ui/empty-state'
 import { FilterSelect } from '../../components/ui/filter-select'
-import type { TaskStatus } from '../../data/projects/types'
+import type { ProjectTask, TaskPriority, TaskStatus } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
 import { formatDueDate, formatShortDate } from '../../lib/format'
 import { totalsFor } from '../../lib/money/aggregate'
@@ -14,12 +16,15 @@ import { formatMoney, formatSignedMoney } from '../../lib/money/format'
 import { entryLabel } from '../../lib/money/meta'
 import {
   isOverdue,
+  matchesTaskDueFilter,
   projectColorStyles,
   subtaskProgress,
   taskColumns,
   taskPriorityMeta,
   taskStatusMeta,
+  type TaskDueFilter,
 } from '../../lib/projects/meta'
+import { useClock } from '../../store/clock-context'
 import { useComposer } from '../../store/composer-context'
 import { useProjects } from '../../store/projects-context'
 import { useStudy } from '../../store/study-context'
@@ -31,35 +36,103 @@ const columnTone: Record<TaskStatus, string> = {
   done: 'bg-success',
 }
 
+const emptyQuickAdd: Record<TaskStatus, string> = {
+  todo: '',
+  doing: '',
+  blocked: '',
+  done: '',
+}
+
 export function ProjectBoardPage() {
-  const { status, projects, tasks, entries, reload, moveTask, deleteTask, openComposer } =
-    useProjects()
+  const { today } = useClock()
+  const {
+    status,
+    projects,
+    tasks,
+    entries,
+    reload,
+    saveTask,
+    moveTask,
+    deleteTask,
+    openComposer,
+  } = useProjects()
   const { status: studyStatus, milestones } = useStudy()
   const { notify } = useComposer()
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState<'board' | 'list'>('board')
+  const [query, setQuery] = useState('')
+  const [priorityFilter, setPriorityFilter] = useState<'all' | TaskPriority>('all')
+  const [statusFilter, setStatusFilter] = useState<'all' | TaskStatus>('all')
+  const [dueFilter, setDueFilter] = useState<TaskDueFilter>('all')
+  const [quickTitles, setQuickTitles] = useState<Record<TaskStatus, string>>(emptyQuickAdd)
+  const [confirmDeleteTask, setConfirmDeleteTask] = useState<ProjectTask | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
   const [overColumn, setOverColumn] = useState<TaskStatus | null>(null)
+  const [isTouchDevice] = useState(
+    () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches),
+  )
 
   const projectFilter = params.get('project') ?? 'all'
   const projectById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
     [projects],
   )
-
-  const visible = useMemo(
-    () => (projectFilter === 'all' ? tasks : tasks.filter((task) => task.projectId === projectFilter)),
-    [tasks, projectFilter],
+  const activeProjects = useMemo(
+    () => projects.filter((project) => !project.archived),
+    [projects],
   )
+
+  const projectOptions = useMemo(() => {
+    const list = [...activeProjects]
+    const selected = projectFilter !== 'all' ? projectById.get(projectFilter) : undefined
+    if (selected && selected.archived) {
+      list.push(selected)
+    }
+    return list
+  }, [activeProjects, projectFilter, projectById])
+
+  const projectScoped = useMemo(() => {
+    if (projectFilter !== 'all') {
+      return tasks.filter((task) => task.projectId === projectFilter)
+    }
+    return tasks.filter((task) => !projectById.get(task.projectId)?.archived)
+  }, [tasks, projectFilter, projectById])
+
+  const filtering =
+    query.trim().length > 0 ||
+    priorityFilter !== 'all' ||
+    statusFilter !== 'all' ||
+    dueFilter !== 'all'
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return projectScoped.filter((task) => {
+      if (priorityFilter !== 'all' && task.priority !== priorityFilter) return false
+      if (statusFilter !== 'all' && task.status !== statusFilter) return false
+      if (!matchesTaskDueFilter(task, dueFilter, today)) return false
+      if (needle) {
+        const hay = `${task.title} ${task.notes ?? ''}`.toLowerCase()
+        if (!hay.includes(needle)) return false
+      }
+      return true
+    })
+  }, [projectScoped, priorityFilter, statusFilter, dueFilter, query, today])
+
+  const clearFilters = () => {
+    setQuery('')
+    setPriorityFilter('all')
+    setStatusFilter('all')
+    setDueFilter('all')
+  }
 
   const moneyEntries = useMemo(() => {
     const ids = new Set(
-      projectFilter === 'all' ? projects.map((project) => project.id) : [projectFilter],
+      projectFilter === 'all' ? activeProjects.map((project) => project.id) : [projectFilter],
     )
     return entries
       .filter((entry) => entry.projectId && ids.has(entry.projectId))
       .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
-  }, [entries, projectFilter, projects])
+  }, [entries, projectFilter, activeProjects])
 
   const linkedSpend = useMemo(() => totalsFor(moneyEntries).expense, [moneyEntries])
 
@@ -70,7 +143,8 @@ export function ProjectBoardPage() {
     if (!pendingMilestoneId || status !== 'ready' || studyStatus === 'loading') return
 
     const milestone = milestones.find((entry) => entry.id === pendingMilestoneId)
-    const projectId = projectFilter !== 'all' ? projectFilter : projects[0]?.id
+    const projectId =
+      projectFilter !== 'all' ? projectFilter : (activeProjects[0]?.id ?? projects[0]?.id)
 
     if (milestone && projectId) {
       openComposer({
@@ -88,6 +162,7 @@ export function ProjectBoardPage() {
     studyStatus,
     milestones,
     projectFilter,
+    activeProjects,
     projects,
     openComposer,
     setParams,
@@ -103,7 +178,7 @@ export function ProjectBoardPage() {
         <button
           type="button"
           onClick={reload}
-          className="mt-5 inline-flex h-9 items-center rounded-xl bg-accent px-4 text-[13px] font-medium text-white hover:bg-accent-hover dark:text-[#15132e]"
+          className="mt-5 inline-flex h-9 items-center rounded-xl bg-accent px-4 text-[13px] font-medium text-white hover:bg-accent-hover dark:text-canvas"
         >
           Try again
         </button>
@@ -111,11 +186,37 @@ export function ProjectBoardPage() {
     )
   }
 
+  const defaultProjectId =
+    projectFilter !== 'all' ? projectFilter : (activeProjects[0]?.id ?? projects[0]?.id ?? '')
+
   const newTask = (column?: TaskStatus) =>
     openComposer({
-      projectId: projectFilter === 'all' ? projects[0]?.id : projectFilter,
+      projectId: defaultProjectId || undefined,
       status: column ?? 'todo',
     })
+
+  const handleQuickAdd = (event: FormEvent, column: TaskStatus) => {
+    event.preventDefault()
+    const title = quickTitles[column].trim()
+    if (!title) return
+    if (!defaultProjectId) {
+      notify('Create a project first before adding tasks.', 'error')
+      return
+    }
+
+    saveTask({
+      projectId: defaultProjectId,
+      title,
+      notes: '',
+      status: column,
+      priority: 'medium',
+      dueDate: null,
+      subtasks: [],
+      milestoneId: '',
+    })
+    setQuickTitles((current) => ({ ...current, [column]: '' }))
+    notify(`Added to ${taskStatusMeta[column].label.toLowerCase()}.`)
+  }
 
   return (
     <div className="animate-rise">
@@ -135,18 +236,6 @@ export function ProjectBoardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <FilterSelect
-            label="Project"
-            value={projectFilter}
-            onChange={(value) =>
-              setParams(value === 'all' ? {} : { project: value }, { replace: true })
-            }
-            options={[
-              { value: 'all', label: 'All projects' },
-              ...projects.map((project) => ({ value: project.id, label: project.name })),
-            ]}
-          />
-
           <div className="inline-flex rounded-xl border border-line bg-surface p-1">
             {([
               { id: 'board' as const, label: 'Board', icon: LayoutGrid },
@@ -171,19 +260,124 @@ export function ProjectBoardPage() {
           <button
             type="button"
             onClick={() => newTask()}
-            className="inline-flex h-[38px] items-center gap-2 rounded-xl bg-accent px-3.5 text-[12.5px] font-semibold text-white shadow-card transition-colors duration-200 hover:bg-accent-hover dark:text-[#15132e]"
+            className="inline-flex h-[38px] items-center gap-2 rounded-xl bg-accent px-3.5 text-[12.5px] font-semibold text-white shadow-card transition-colors duration-200 hover:bg-accent-hover dark:text-canvas"
           >
             <Plus className="size-4" strokeWidth={2.3} aria-hidden="true" />
             Add task
-            <kbd className="ml-0.5 hidden rounded border border-white/25 px-1 text-[10px] font-medium text-white/80 sm:inline dark:border-[#15132e]/25 dark:text-[#15132e]/70">
+            <kbd className="ml-0.5 hidden rounded border border-white/25 px-1 text-[10px] font-medium text-white/80 sm:inline dark:border-canvas/25 dark:text-canvas/70">
               N
             </kbd>
           </button>
         </div>
       </header>
 
+      <Card className="mt-5 p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[180px] flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search tasks…"
+              aria-label="Search tasks"
+              className="h-9 w-full rounded-xl border border-line bg-canvas/60 pl-8 pr-8 text-[12.5px] text-ink placeholder:text-muted/70 transition-colors focus:border-accent focus:bg-surface"
+            />
+            {query ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setQuery('')}
+                className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted hover:text-ink"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
+          </div>
+
+          <FilterSelect
+            label="Project"
+            value={projectFilter}
+            onChange={(value) =>
+              setParams(value === 'all' ? {} : { project: value }, { replace: true })
+            }
+            options={[
+              { value: 'all', label: 'All projects' },
+              ...projectOptions.map((project) => ({ value: project.id, label: project.name })),
+            ]}
+          />
+
+          <FilterSelect
+            label="Priority"
+            value={priorityFilter}
+            onChange={(value) => setPriorityFilter(value as 'all' | TaskPriority)}
+            options={[
+              { value: 'all', label: 'Any priority' },
+              { value: 'high', label: 'High' },
+              { value: 'medium', label: 'Medium' },
+              { value: 'low', label: 'Low' },
+            ]}
+          />
+
+          <FilterSelect
+            label="Status"
+            value={statusFilter}
+            onChange={(value) => setStatusFilter(value as 'all' | TaskStatus)}
+            options={[
+              { value: 'all', label: 'Any status' },
+              ...taskColumns.map((statusOption) => ({
+                value: statusOption,
+                label: taskStatusMeta[statusOption].label,
+              })),
+            ]}
+          />
+
+          <FilterSelect
+            label="Due"
+            value={dueFilter}
+            onChange={(value) => setDueFilter(value as TaskDueFilter)}
+            options={[
+              { value: 'all', label: 'Any date' },
+              { value: 'today', label: 'Today' },
+              { value: 'this-week', label: 'This week' },
+              { value: 'overdue', label: 'Overdue' },
+              { value: 'no-date', label: 'No date' },
+            ]}
+          />
+
+          {filtering ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="h-9 rounded-xl px-2.5 text-[12px] font-medium text-muted transition-colors hover:text-ink"
+            >
+              Clear
+            </button>
+          ) : null}
+        </div>
+      </Card>
+
+      {filtering && visible.length === 0 && view === 'board' ? (
+        <Card className="mt-4 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+            <span className="text-ink-soft">No tasks match the current search or filters.</span>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="font-medium text-accent-ink hover:underline"
+            >
+              Clear filters
+            </button>
+          </div>
+        </Card>
+      ) : null}
+
       {view === 'board' ? (
-        <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {taskColumns.map((column) => {
             const columnTasks = visible
               .filter((task) => task.status === column)
@@ -197,11 +391,13 @@ export function ProjectBoardPage() {
               <section
                 key={column}
                 onDragOver={(event) => {
+                  if (isTouchDevice) return
                   event.preventDefault()
                   setOverColumn(column)
                 }}
                 onDragLeave={() => setOverColumn((current) => (current === column ? null : current))}
                 onDrop={(event) => {
+                  if (isTouchDevice) return
                   event.preventDefault()
                   const taskId = event.dataTransfer.getData('text/plain') || dragging
                   if (taskId) moveTask(taskId, column)
@@ -226,7 +422,7 @@ export function ProjectBoardPage() {
                     type="button"
                     onClick={() => newTask(column)}
                     aria-label={`Add task to ${taskStatusMeta[column].label}`}
-                    className="ml-auto grid size-6 place-items-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-ink"
+                    className="ml-auto grid size-7 place-items-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-ink"
                   >
                     <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
                   </button>
@@ -241,50 +437,78 @@ export function ProjectBoardPage() {
                       onEdit={(item) => handleEdit(item.id)}
                       onToggleDone={(item) => moveTask(item.id, item.status === 'done' ? 'todo' : 'done')}
                       onMove={moveTask}
-                      onDelete={(id) => {
-                        deleteTask(id)
-                        notify('Task deleted.')
-                      }}
-                      onDragStart={() => setDragging(task.id)}
-                      onDragEnd={() => {
-                        setDragging(null)
-                        setOverColumn(null)
-                      }}
+                      onDelete={(item) => setConfirmDeleteTask(item)}
+                      onDragStart={isTouchDevice ? undefined : () => setDragging(task.id)}
+                      onDragEnd={
+                        isTouchDevice
+                          ? undefined
+                          : () => {
+                              setDragging(null)
+                              setOverColumn(null)
+                            }
+                      }
                       dragging={dragging === task.id}
                     />
                   ))}
 
                   {columnTasks.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-line px-2 py-6 text-center text-[10.5px] text-muted">
-                      Drop a task here
+                    <p className="rounded-lg border border-dashed border-line px-2 py-5 text-center text-[10.5px] text-muted">
+                      {filtering ? 'No matching tasks' : isTouchDevice ? 'No tasks yet' : 'Drop a task here'}
                     </p>
                   ) : null}
                 </div>
+
+                <form onSubmit={(event) => handleQuickAdd(event, column)} className="mt-2">
+                  <input
+                    value={quickTitles[column]}
+                    onChange={(event) =>
+                      setQuickTitles((current) => ({ ...current, [column]: event.target.value }))
+                    }
+                    disabled={!defaultProjectId}
+                    placeholder={defaultProjectId ? '+ Add task, press Enter…' : 'Create a project first'}
+                    aria-label={`Quick add task to ${taskStatusMeta[column].label}`}
+                    className="h-8 w-full rounded-lg border border-transparent bg-surface/80 px-2.5 text-[11.5px] text-ink placeholder:text-muted/75 transition-colors hover:border-line focus:border-accent focus:bg-surface focus:outline-none disabled:opacity-50"
+                  />
+                </form>
               </section>
             )
           })}
         </div>
       ) : (
-        <Card className="mt-6">
+        <Card className="mt-5">
           {visible.length === 0 ? (
             <EmptyState
               icon={SearchX}
-              title="Nothing in this view"
-              description="Pick another project, or add the first task."
+              title={filtering ? 'No tasks match those filters' : 'Nothing in this view'}
+              description={
+                filtering
+                  ? 'Try a shorter search or clear one of the filters.'
+                  : 'Pick another project, or add the first task.'
+              }
               action={
-                <button
-                  type="button"
-                  onClick={() => newTask()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[12.5px] font-medium text-white hover:bg-accent-hover dark:text-[#15132e]"
-                >
-                  <Plus className="size-3.5" strokeWidth={2.3} aria-hidden="true" />
-                  Add task
-                </button>
+                filtering ? (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="inline-flex h-9 items-center rounded-xl border border-line px-3.5 text-[12.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+                  >
+                    Clear filters
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => newTask()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[12.5px] font-medium text-white hover:bg-accent-hover dark:text-canvas"
+                  >
+                    <Plus className="size-3.5" strokeWidth={2.3} aria-hidden="true" />
+                    Add task
+                  </button>
+                )
               }
             />
           ) : (
             <div className="divide-y divide-line/70">
-              {projects.map((project) => {
+              {projectOptions.map((project) => {
                 const projectTasks = visible.filter((task) => task.projectId === project.id)
                 if (projectTasks.length === 0) return null
                 const color = projectColorStyles[project.color]
@@ -302,11 +526,11 @@ export function ProjectBoardPage() {
                         const steps = subtaskProgress(task)
 
                         return (
-                          <li key={task.id}>
+                          <li key={task.id} className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-soft/60">
                             <button
                               type="button"
                               onClick={() => handleEdit(task.id)}
-                              className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-soft/60"
+                              className="flex min-w-0 flex-1 items-center gap-3 py-0.5 text-left"
                             >
                               <span
                                 className={cn(
@@ -324,10 +548,14 @@ export function ProjectBoardPage() {
                               <span
                                 className={cn(
                                   'hidden w-24 shrink-0 text-right text-[10.5px] text-muted sm:inline',
-                                  isOverdue(task.dueDate) && task.status !== 'done' && 'font-medium text-danger',
+                                  isOverdue(task.dueDate, today) &&
+                                    task.status !== 'done' &&
+                                    'font-medium text-danger',
                                 )}
                               >
-                                {task.status === 'done' ? 'Done' : formatDueDate(task.dueDate) ?? 'No date'}
+                                {task.status === 'done'
+                                  ? 'Done'
+                                  : formatDueDate(task.dueDate) ?? 'No date'}
                               </span>
                               <Badge tone={priority.tone}>{priority.label}</Badge>
                               {task.milestoneId ? <Badge tone="info">Learning</Badge> : null}
@@ -335,6 +563,25 @@ export function ProjectBoardPage() {
                                 {taskStatusMeta[task.status].label}
                               </Badge>
                             </button>
+
+                            <ActionMenu
+                              label={`Actions for ${task.title}`}
+                              triggerClassName="size-8 sm:size-7 shrink-0"
+                              actions={[
+                                { label: 'Edit task', onSelect: () => handleEdit(task.id) },
+                                ...taskColumns
+                                  .filter((col) => col !== task.status)
+                                  .map((col) => ({
+                                    label: `Move to ${taskStatusMeta[col].label}`,
+                                    onSelect: () => moveTask(task.id, col),
+                                  })),
+                                {
+                                  label: 'Delete task',
+                                  tone: 'danger',
+                                  onSelect: () => setConfirmDeleteTask(task),
+                                },
+                              ]}
+                            />
                           </li>
                         )
                       })}
@@ -400,8 +647,25 @@ export function ProjectBoardPage() {
 
       {view === 'board' ? (
         <p className="mt-4 text-center text-[11px] text-muted">
-          Drag a card between columns — or open its menu, which works from the keyboard too.
+          {isTouchDevice
+            ? 'Use the card menu (⋯) to move, edit, or delete any task.'
+            : 'Drag a card between columns — or use its menu (⋯), which works on touch and keyboard.'}
         </p>
+      ) : null}
+
+      {confirmDeleteTask ? (
+        <ConfirmDialog
+          title={`Delete "${confirmDeleteTask.title}"?`}
+          description="This permanently deletes the task and its subtasks."
+          confirmLabel="Delete task"
+          confirmTone="danger"
+          onConfirm={() => {
+            deleteTask(confirmDeleteTask.id)
+            notify('Task deleted.')
+            setConfirmDeleteTask(null)
+          }}
+          onCancel={() => setConfirmDeleteTask(null)}
+        />
       ) : null}
     </div>
   )

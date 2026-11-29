@@ -17,6 +17,7 @@ import {
   methods,
   needsPerson,
 } from '../../lib/money/meta'
+import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useProjects } from '../../store/projects-context'
 
 const fieldClass =
@@ -77,34 +78,13 @@ export function RecurringDialog({ item, onClose, onSave }: RecurringDialogProps)
   const [error, setError] = useState('')
   const amountRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  useDialogFocus(panelRef, true, onClose)
 
   useEffect(() => {
     const timer = window.setTimeout(() => amountRef.current?.focus(), 80)
     return () => window.clearTimeout(timer)
-  }, [])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onClose()
-      }
-      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-        event.preventDefault()
-        formRef.current?.requestSubmit()
-      }
-    }
-
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  useEffect(() => {
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-    }
   }, [])
 
   const patch = (values: Partial<RecurringDraft>) =>
@@ -163,7 +143,17 @@ export function RecurringDialog({ item, onClose, onSave }: RecurringDialogProps)
         className="animate-fade absolute inset-0 cursor-default bg-ink/20 backdrop-blur-[2px]"
       />
 
-      <div className="animate-slide-in relative flex h-full w-full flex-col border-l border-line bg-surface shadow-lift sm:max-w-[440px]">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            event.preventDefault()
+            formRef.current?.requestSubmit()
+          }
+        }}
+        className="animate-slide-in relative flex h-full w-full flex-col border-l border-line bg-surface shadow-lift sm:max-w-[440px]"
+      >
         <header className="flex items-start justify-between gap-4 border-b border-line/70 px-5 py-4">
           <div className="min-w-0">
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
