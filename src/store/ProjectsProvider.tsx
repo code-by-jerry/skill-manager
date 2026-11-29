@@ -99,6 +99,7 @@ export function ProjectsProvider() {
       const title = draft.title.trim()
       if (!title) return
 
+      const previous = taskId ? tasks.find((entry) => entry.id === taskId) : undefined
       const milestoneId = draft.milestoneId.trim() || undefined
       const details = {
         ...draft,
@@ -130,9 +131,11 @@ export function ProjectsProvider() {
         setTasks((current) => [created, ...current])
       }
 
-      if (draft.status === 'done') promptForMilestone(milestoneId, title)
+      if (draft.status === 'done' && previous?.status !== 'done') {
+        promptForMilestone(milestoneId, title)
+      }
     },
-    [promptForMilestone],
+    [tasks, promptForMilestone],
   )
 
   const moveTask = useCallback(
@@ -151,7 +154,9 @@ export function ProjectsProvider() {
         ),
       )
 
-      if (next === 'done' && task) promptForMilestone(task.milestoneId, task.title)
+      if (next === 'done' && task && task.status !== 'done') {
+        promptForMilestone(task.milestoneId, task.title)
+      }
     },
     [tasks, promptForMilestone],
   )

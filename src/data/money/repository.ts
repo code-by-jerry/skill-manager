@@ -1,4 +1,5 @@
 import type { MoneyEntry } from './types'
+import { stripUndefined } from '../clean'
 import { seedMoneyEntries } from './mock'
 
 const STORAGE_KEY = 'loop-money-v1'
@@ -16,7 +17,7 @@ function read(): MoneyEntry[] | null {
 
 function write(entries: MoneyEntry[]) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries))
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stripUndefined(entries)))
   } catch {
     // Private mode or a full quota — the app keeps working in memory.
   }

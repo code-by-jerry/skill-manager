@@ -1,18 +1,28 @@
-import { addDays, isSameDay, parseISODate, startOfDay, startOfWeek, toISODate } from '../lib/date'
-import { deriveSkill, summarizeGoal } from '../lib/skills'
 import {
-  activityEvents,
-  dailyActivity,
+  addDays,
+  differenceInDays,
+  isSameDay,
+  parseISODate,
+  startOfDay,
+  startOfWeek,
+  toISODate,
+} from '../lib/date'
+import { deriveSkill, summarizeGoal } from '../lib/skills'
+import { stripUndefined } from './clean'
+import {
   focusTasks,
   goals as seedGoals,
   learningItems,
   milestones as seedMilestones,
   profile,
+  seedActivityEvents,
+  seedDailyActivity,
   settings as seedSettings,
   skills as seedSkills,
 } from './mock'
 import type {
   ActivityEvent,
+  DailyActivity,
   DashboardData,
   DayStat,
   FocusTask,
@@ -38,6 +48,8 @@ export interface StudyState {
   milestones: Milestone[]
   goals: StudyGoal[]
   focus: FocusTask[]
+  activityEvents: ActivityEvent[]
+  dailyActivity: DailyActivity[]
   profile: UserProfile
   settings: UserSettings
 }
@@ -47,6 +59,26 @@ const clone = <T,>(value: T): T => structuredClone(value)
 async function respond<T>(value: T): Promise<T> {
   await new Promise((resolve) => setTimeout(resolve, NETWORK_DELAY))
   return clone(value)
+}
+
+export function createEmptyStudyState(): StudyState {
+  return clone({
+    items: [],
+    skills: [],
+    milestones: [],
+    goals: [],
+    focus: [],
+    activityEvents: [],
+    dailyActivity: [],
+    profile: {
+      name: 'Loop User',
+      firstName: 'Loop',
+      role: 'Personal workspace',
+      initials: 'LU',
+      email: '',
+    },
+    settings: seedSettings,
+  })
 }
 
 function seedState(): StudyState {
@@ -64,6 +96,8 @@ function seedState(): StudyState {
     milestones: seedMilestones,
     goals: seedGoals,
     focus: focusTasks,
+    activityEvents: seedActivityEvents(),
+    dailyActivity: seedDailyActivity(),
     profile,
     settings: seedSettings,
   })
@@ -87,12 +121,24 @@ function read(): StudyState | null {
     }
 
     const seeded = seedState()
+    const hasExistingDemoContent = candidate.items.length > 0 || candidate.skills.length > 0
+
     return {
       items: candidate.items.map((item) => ({ ...item, freeResource: item.freeResource ?? false })),
       skills: candidate.skills,
       milestones: candidate.milestones,
       goals: Array.isArray(candidate.goals) ? candidate.goals : [],
       focus: Array.isArray(candidate.focus) ? candidate.focus : seeded.focus,
+      activityEvents: Array.isArray(candidate.activityEvents)
+        ? candidate.activityEvents
+        : hasExistingDemoContent
+          ? seeded.activityEvents
+          : [],
+      dailyActivity: Array.isArray(candidate.dailyActivity)
+        ? candidate.dailyActivity
+        : hasExistingDemoContent
+          ? seeded.dailyActivity
+          : [],
       profile: candidate.profile ?? seeded.profile,
       settings: candidate.settings ?? seeded.settings,
     }
@@ -103,16 +149,33 @@ function read(): StudyState | null {
 
 function write(state: StudyState) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stripUndefined(state)))
   } catch {
     // Private mode or a full quota — the app keeps working in memory.
   }
 }
 
-const minutesByDate = new Map(dailyActivity.map((day) => [day.date, day.minutes]))
 const weekLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-function minutesOn(date: Date) {
+function buildMinutesByDate(state: StudyState): Map<string, number> {
+  const map = new Map<string, number>()
+
+  for (const day of state.dailyActivity) {
+    if (day.minutes > 0) {
+      map.set(day.date, (map.get(day.date) ?? 0) + day.minutes)
+    }
+  }
+
+  for (const event of state.activityEvents) {
+    if (event.minutes > 0) {
+      map.set(event.date, (map.get(event.date) ?? 0) + event.minutes)
+    }
+  }
+
+  return map
+}
+
+function minutesOn(minutesByDate: Map<string, number>, date: Date) {
   return minutesByDate.get(toISODate(date)) ?? 0
 }
 
@@ -124,7 +187,7 @@ function heatLevel(minutes: number): HeatLevel {
   return 4
 }
 
-function buildWeek(): DayStat[] {
+function buildWeek(minutesByDate: Map<string, number>): DayStat[] {
   const weekStart = startOfWeek(new Date())
   const today = startOfDay(new Date())
 
@@ -133,14 +196,14 @@ function buildWeek(): DayStat[] {
     return {
       date: toISODate(date),
       label,
-      minutes: minutesOn(date),
+      minutes: minutesOn(minutesByDate, date),
       isToday: isSameDay(date, today),
       isFuture: date > today,
     }
   })
 }
 
-function buildHeatmap(weekCount: number): Heatmap {
+function buildHeatmap(minutesByDate: Map<string, number>, weekCount: number): Heatmap {
   const firstWeekStart = addDays(startOfWeek(new Date()), -(weekCount - 1) * 7)
   const today = startOfDay(new Date())
   const weeks: HeatCell[][] = []
@@ -152,7 +215,7 @@ function buildHeatmap(weekCount: number): Heatmap {
 
     for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
       const date = addDays(firstWeekStart, weekIndex * 7 + dayIndex)
-      const minutes = minutesOn(date)
+      const minutes = minutesOn(minutesByDate, date)
       totalMinutes += minutes
       week.push({
         date: toISODate(date),
@@ -183,12 +246,12 @@ function countCompletedBetween(items: LearningItem[], start: Date, end: Date) {
   }).length
 }
 
-function currentStreak() {
+function currentStreak(minutesByDate: Map<string, number>) {
   const today = startOfDay(new Date())
-  let cursor = minutesOn(today) > 0 ? today : addDays(today, -1)
+  let cursor = minutesOn(minutesByDate, today) > 0 ? today : addDays(today, -1)
   let streak = 0
 
-  while (minutesOn(cursor) > 0) {
+  while (minutesOn(minutesByDate, cursor) > 0) {
     streak += 1
     cursor = addDays(cursor, -1)
   }
@@ -196,20 +259,26 @@ function currentStreak() {
   return streak
 }
 
-function bestStreak() {
-  const ordered = [...dailyActivity].sort((a, b) => a.date.localeCompare(b.date))
+function bestStreak(minutesByDate: Map<string, number>) {
+  const activeDates = [...minutesByDate.entries()]
+    .filter(([, minutes]) => minutes > 0)
+    .map(([date]) => date)
+    .sort((a, b) => a.localeCompare(b))
+
   let best = 0
   let run = 0
+  let previous: Date | null = null
 
-  ordered.forEach((day, index) => {
-    if (day.minutes > 0) {
+  for (const date of activeDates) {
+    const current = parseISODate(date)
+    if (previous && differenceInDays(current, previous) === 1) {
       run += 1
-      best = Math.max(best, run)
     } else {
-      // A single zero day breaks the run, unless it is a future day.
-      run = index === ordered.length - 1 ? run : 0
+      run = 1
     }
-  })
+    best = Math.max(best, run)
+    previous = current
+  }
 
   return best
 }
@@ -220,7 +289,8 @@ function bestStreak() {
  * reflected without touching any stored number.
  */
 export function buildDashboard(state: StudyState): DashboardData {
-  const week = buildWeek()
+  const minutesByDate = buildMinutesByDate(state)
+  const week = buildWeek(minutesByDate)
   const weekMinutes = week.reduce((total, day) => total + day.minutes, 0)
   const weekStart = startOfWeek(new Date())
   const nextWeekStart = addDays(weekStart, 7)
@@ -247,14 +317,14 @@ export function buildDashboard(state: StudyState): DashboardData {
       completedThisWeek,
       completedDelta:
         completedThisWeek - countCompletedBetween(state.items, lastWeekStart, weekStart),
-      streakDays: currentStreak(),
-      bestStreakDays: bestStreak(),
+      streakDays: currentStreak(minutesByDate),
+      bestStreakDays: bestStreak(minutesByDate),
       hoursThisWeek: Math.round((weekMinutes / 60) * 10) / 10,
       inProgress: inProgress.length,
-      todayMinutes: minutesOn(today),
+      todayMinutes: minutesOn(minutesByDate, today),
     },
     week,
-    heatmap: buildHeatmap(12),
+    heatmap: buildHeatmap(minutesByDate, 12),
     continueLearning: [...inProgress].sort((a, b) => b.progress - a.progress).slice(0, 4),
     skills,
     topSkills: [...skills].sort((a, b) => b.hoursInvested - a.hoursInvested).slice(0, 4),
@@ -286,5 +356,12 @@ export const studyApi = {
     write(state)
   },
 
-  getActivity: (): Promise<ActivityEvent[]> => respond(activityEvents),
+  async getActivity(): Promise<ActivityEvent[]> {
+    const stored = read()
+    if (stored) return respond(stored.activityEvents)
+
+    const seeded = seedState()
+    write(seeded)
+    return respond(seeded.activityEvents)
+  },
 }

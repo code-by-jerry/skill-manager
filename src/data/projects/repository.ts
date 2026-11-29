@@ -1,3 +1,4 @@
+import { stripUndefined } from '../clean'
 import { seedProjects, seedTasks } from './mock'
 import type { ProjectData } from './types'
 
@@ -17,7 +18,7 @@ function read(): ProjectData | null {
 
 function write(data: ProjectData) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stripUndefined(data)))
   } catch {
     // Private mode or a full quota — the app keeps working in memory.
   }

@@ -557,46 +557,34 @@ export const milestones: Milestone[] = [
   { id: 'ms-12', skillId: 'design', title: 'Build a 12-token colour system', done: false, dueDate: daysAhead(30) },
 ]
 
-export const activityEvents: ActivityEvent[] = [
-  { id: 'ev-01', date: daysAgo(0), at: '08:40', type: 'completed', itemId: 'item-14', minutes: 25 },
-  { id: 'ev-02', date: daysAgo(0), at: '09:15', type: 'studied', itemId: 'item-06', minutes: 35 },
-  { id: 'ev-03', date: daysAgo(0), at: '13:10', type: 'studied', itemId: 'item-17', minutes: 35 },
-  { id: 'ev-04', date: daysAgo(1), at: '07:55', type: 'started', itemId: 'item-06', minutes: 0 },
-  { id: 'ev-05', date: daysAgo(1), at: '19:30', type: 'completed', itemId: 'item-07', minutes: 50 },
-  { id: 'ev-06', date: daysAgo(1), at: '20:20', type: 'studied', itemId: 'item-01', minutes: 60 },
-  { id: 'ev-07', date: daysAgo(2), at: '18:05', type: 'completed', itemId: 'item-12', minutes: 45 },
-  { id: 'ev-08', date: daysAgo(2), at: '18:55', type: 'bookmarked', itemId: 'item-06', minutes: 0 },
-  { id: 'ev-09', date: daysAgo(3), at: '21:00', type: 'completed', itemId: 'item-22', minutes: 35 },
-  { id: 'ev-10', date: daysAgo(3), at: '21:40', type: 'bookmarked', itemId: 'item-20', minutes: 0 },
-  { id: 'ev-11', date: daysAgo(4), at: '12:20', type: 'studied', itemId: 'item-08', minutes: 55 },
-  { id: 'ev-12', date: daysAgo(4), at: '12:30', type: 'bookmarked', itemId: 'item-08', minutes: 0 },
-  { id: 'ev-13', date: daysAgo(5), at: '09:10', type: 'started', itemId: 'item-15', minutes: 0 },
-  { id: 'ev-14', date: daysAgo(5), at: '19:45', type: 'studied', itemId: 'item-13', minutes: 15 },
-  { id: 'ev-15', date: daysAgo(6), at: '08:25', type: 'bookmarked', itemId: 'item-01', minutes: 0 },
-  { id: 'ev-16', date: daysAgo(6), at: '20:10', type: 'studied', itemId: 'item-11', minutes: 45 },
-  { id: 'ev-17', date: daysAgo(7), at: '17:35', type: 'started', itemId: 'item-19', minutes: 0 },
-  { id: 'ev-18', date: daysAgo(8), at: '07:40', type: 'completed', itemId: 'item-05', minutes: 55 },
-  { id: 'ev-19', date: daysAgo(9), at: '21:15', type: 'completed', itemId: 'item-05', minutes: 50 },
-  { id: 'ev-20', date: daysAgo(10), at: '20:05', type: 'studied', itemId: 'item-02', minutes: 40 },
-  { id: 'ev-21', date: daysAgo(11), at: '08:15', type: 'bookmarked', itemId: 'item-17', minutes: 0 },
-  { id: 'ev-22', date: daysAgo(12), at: '19:20', type: 'started', itemId: 'item-16', minutes: 0 },
-]
+export function seedActivityEvents(): ActivityEvent[] {
+  return [
+    { id: 'ev-01', date: daysAgo(0), at: '08:40', type: 'completed', itemId: 'item-14', minutes: 25 },
+    { id: 'ev-02', date: daysAgo(0), at: '09:15', type: 'studied', itemId: 'item-06', minutes: 35 },
+    { id: 'ev-03', date: daysAgo(0), at: '13:10', type: 'studied', itemId: 'item-17', minutes: 35 },
+    { id: 'ev-04', date: daysAgo(1), at: '07:55', type: 'started', itemId: 'item-06', minutes: 0 },
+    { id: 'ev-05', date: daysAgo(1), at: '19:30', type: 'completed', itemId: 'item-07', minutes: 50 },
+    { id: 'ev-06', date: daysAgo(1), at: '20:20', type: 'studied', itemId: 'item-01', minutes: 60 },
+    { id: 'ev-07', date: daysAgo(2), at: '18:05', type: 'completed', itemId: 'item-12', minutes: 45 },
+    { id: 'ev-08', date: daysAgo(2), at: '18:55', type: 'bookmarked', itemId: 'item-06', minutes: 0 },
+    { id: 'ev-09', date: daysAgo(3), at: '21:00', type: 'completed', itemId: 'item-22', minutes: 35 },
+    { id: 'ev-10', date: daysAgo(3), at: '21:40', type: 'bookmarked', itemId: 'item-20', minutes: 0 },
+    { id: 'ev-11', date: daysAgo(4), at: '12:20', type: 'studied', itemId: 'item-08', minutes: 55 },
+    { id: 'ev-12', date: daysAgo(4), at: '12:30', type: 'bookmarked', itemId: 'item-08', minutes: 0 },
+    { id: 'ev-13', date: daysAgo(5), at: '09:10', type: 'started', itemId: 'item-15', minutes: 0 },
+    { id: 'ev-14', date: daysAgo(5), at: '19:45', type: 'studied', itemId: 'item-13', minutes: 15 },
+    { id: 'ev-15', date: daysAgo(6), at: '08:25', type: 'bookmarked', itemId: 'item-01', minutes: 0 },
+    { id: 'ev-16', date: daysAgo(6), at: '20:10', type: 'studied', itemId: 'item-11', minutes: 45 },
+    { id: 'ev-17', date: daysAgo(7), at: '17:35', type: 'started', itemId: 'item-19', minutes: 0 },
+    { id: 'ev-18', date: daysAgo(8), at: '07:40', type: 'completed', itemId: 'item-05', minutes: 55 },
+    { id: 'ev-19', date: daysAgo(9), at: '21:15', type: 'completed', itemId: 'item-05', minutes: 50 },
+    { id: 'ev-20', date: daysAgo(10), at: '20:05', type: 'studied', itemId: 'item-02', minutes: 40 },
+    { id: 'ev-21', date: daysAgo(11), at: '08:15', type: 'bookmarked', itemId: 'item-17', minutes: 0 },
+    { id: 'ev-22', date: daysAgo(12), at: '19:20', type: 'started', itemId: 'item-16', minutes: 0 },
+  ]
+}
 
-/** Hand-tuned recent days, so the current week and streak always look lived-in. */
-const recentMinutes: Record<number, number> = {
-  0: 95,
-  1: 150,
-  2: 75,
-  3: 165,
-  4: 110,
-  5: 45,
-  6: 30,
-  7: 60,
-  8: 40,
-  9: 125,
-  10: 55,
-  11: 95,
-  12: 0,
+const historicalOverrides: Record<number, number> = {
   13: 70,
   14: 35,
 }
@@ -606,23 +594,26 @@ function seeded(index: number) {
   return value - Math.floor(value)
 }
 
-export const dailyActivity: DailyActivity[] = Array.from({ length: 84 }, (_, index) => {
-  const daysBack = 83 - index
-  const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysBack)
-  const isWeekend = date.getDay() === 0 || date.getDay() === 6
-  const override = recentMinutes[daysBack]
+/** Historical baseline prior to the 13-day event window so the 12-week demo heatmap has context. */
+export function seedDailyActivity(): DailyActivity[] {
+  return Array.from({ length: 71 }, (_, index) => {
+    const daysBack = 83 - index
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysBack)
+    const isWeekend = date.getDay() === 0 || date.getDay() === 6
+    const override = historicalOverrides[daysBack]
 
-  let minutes: number
-  if (override !== undefined) {
-    minutes = override
-  } else {
-    const noise = seeded(index)
-    const base = isWeekend ? 25 : 70
-    const spread = isWeekend ? 55 : 85
-    minutes = Math.round((base + noise * spread) / 5) * 5
-    if (index % 13 === 0) minutes = 0
-    if (index % 19 === 0) minutes = Math.round(minutes * 0.4)
-  }
+    let minutes: number
+    if (override !== undefined) {
+      minutes = override
+    } else {
+      const noise = seeded(index)
+      const base = isWeekend ? 25 : 70
+      const spread = isWeekend ? 55 : 85
+      minutes = Math.round((base + noise * spread) / 5) * 5
+      if (index % 13 === 0) minutes = 0
+      if (index % 19 === 0) minutes = Math.round(minutes * 0.4)
+    }
 
-  return { date: toISODate(date), minutes }
-})
+    return { date: toISODate(date), minutes }
+  })
+}

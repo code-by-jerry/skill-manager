@@ -34,7 +34,7 @@ const columnTone: Record<TaskStatus, string> = {
 export function ProjectBoardPage() {
   const { status, projects, tasks, entries, reload, moveTask, deleteTask, openComposer } =
     useProjects()
-  const { milestones } = useStudy()
+  const { status: studyStatus, milestones } = useStudy()
   const { notify } = useComposer()
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState<'board' | 'list'>('board')
@@ -67,7 +67,7 @@ export function ProjectBoardPage() {
   const pendingMilestoneId = params.get('newTask')
 
   useEffect(() => {
-    if (!pendingMilestoneId || status !== 'ready') return
+    if (!pendingMilestoneId || status !== 'ready' || studyStatus === 'loading') return
 
     const milestone = milestones.find((entry) => entry.id === pendingMilestoneId)
     const projectId = projectFilter !== 'all' ? projectFilter : projects[0]?.id
@@ -85,6 +85,7 @@ export function ProjectBoardPage() {
   }, [
     pendingMilestoneId,
     status,
+    studyStatus,
     milestones,
     projectFilter,
     projects,

@@ -1,4 +1,4 @@
-import { ArrowUpRight, FolderKanban, Plus } from 'lucide-react'
+import { ArrowUpRight, FolderKanban, GraduationCap, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AddProjectDialog } from '../../components/projects/AddProjectDialog'
@@ -261,6 +261,13 @@ export function ProjectsPage() {
                       >
                         {formatDueDate(task.dueDate) ?? 'No date'}
                       </span>
+
+                      {task.milestoneId ? (
+                        <Badge tone="info" className="shrink-0">
+                          <GraduationCap className="size-2.5" strokeWidth={2.2} aria-hidden="true" />
+                          Learning
+                        </Badge>
+                      ) : null}
                     </div>
                   </li>
                 )
