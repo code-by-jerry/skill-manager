@@ -106,10 +106,10 @@ export function LearningCard({
                 : `Bookmark ${item.title}`
             }
             className={cn(
-              'grid size-7 place-items-center rounded-lg transition-all duration-200 hover:bg-soft',
+              'grid size-9 place-items-center rounded-lg transition-all duration-200 hover:bg-soft sm:size-7',
               item.bookmarked
                 ? 'text-accent'
-                : 'text-muted opacity-0 hover:text-ink-soft focus-visible:opacity-100 group-hover:opacity-100',
+                : 'text-muted opacity-100 hover:text-ink-soft sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100',
             )}
           >
             <Bookmark
@@ -119,7 +119,11 @@ export function LearningCard({
               aria-hidden="true"
             />
           </button>
-          <ActionMenu label={`Actions for ${item.title}`} actions={actions} />
+          <ActionMenu
+            label={`Actions for ${item.title}`}
+            triggerClassName="size-9 sm:size-7"
+            actions={actions}
+          />
         </div>
       </div>
 

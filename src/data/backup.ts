@@ -307,7 +307,7 @@ export async function removeDemoDataFromCloud(onProgress?: ProgressCallback): Pr
   return ops.length
 }
 
-function validateStudySnapshot(raw: string | null): BrowserModulePreview<BrowserStudyImport> {
+export function validateStudySnapshot(raw: string | null): BrowserModulePreview<BrowserStudyImport> {
   if (!raw) {
     return {
       present: false,
@@ -440,7 +440,7 @@ function isValidMoneyEntry(value: unknown): value is MoneyEntry {
   )
 }
 
-function validateMoneySnapshot(raw: string | null): BrowserModulePreview<MoneyEntry[]> {
+export function validateMoneySnapshot(raw: string | null): BrowserModulePreview<MoneyEntry[]> {
   if (!raw) {
     return {
       present: false,
@@ -500,7 +500,7 @@ function validateMoneySnapshot(raw: string | null): BrowserModulePreview<MoneyEn
   }
 }
 
-function validateProjectsSnapshot(raw: string | null): BrowserModulePreview<ProjectData> {
+export function validateProjectsSnapshot(raw: string | null): BrowserModulePreview<ProjectData> {
   if (!raw) {
     return {
       present: false,

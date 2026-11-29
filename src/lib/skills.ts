@@ -114,11 +114,12 @@ export function skillWeeks(
   items: LearningItem[],
   activity: ActivityEvent[],
   weekCount = 8,
+  referenceDate = new Date(),
 ): SkillWeek[] {
   const linked = new Set(
     items.filter((item) => item.skillId === skillId).map((item) => item.id),
   )
-  const thisWeek = startOfWeek(new Date())
+  const thisWeek = startOfWeek(referenceDate)
   const buckets = new Map<string, number>()
 
   for (let index = weekCount - 1; index >= 0; index -= 1) {

@@ -1,4 +1,4 @@
-# ANTIGRAVITY_PLAN.md — Loop: Continue Build (Frontend + Firebase Backend)
+# ANTIGRAVITY_PLAN.md — Daily Jam: Continue Build (Frontend + Firebase Backend)
 
 > **Read this file completely before writing any code.** It replaces any older `PROJECT_SPEC.md` where they conflict. Work one phase at a time. After each phase, stop and report. Do not start the next phase until the owner says "next".
 
@@ -6,7 +6,7 @@
 
 ## 1. Context
 
-**Loop** is a personal daily workspace for 1–2 users: one React app with three modules behind a switcher.
+**Daily Jam** (originally started under the working name Loop) is a personal daily workspace for 1–2 users: one React app with three modules behind a switcher.
 
 | Module | Purpose |
 |--------|---------|
@@ -39,14 +39,14 @@
 
 ## 3. Phase overview
 
-| Phase | Goal | Backend needed? |
-|-------|------|-----------------|
-| **A** | Audit actual state; finish remaining Phase 3 work (cross-module links, Home dashboard) | No |
-| **B** | Firebase project wiring, Google login, allowlist, Firestore rules | Yes |
-| **C** | Swap the three repositories to Firestore; migrate local data | Yes |
-| **D** | Deploy to Vercel; PWA basics | Yes |
-| **E** | Money depth: loans/EMI, recurring, time field | Yes |
-| **F** | Projects depth + quality pass (tests, error boundary, mobile) | Yes |
+| Phase | Goal | Backend needed? | Status |
+|-------|------|-----------------|--------|
+| **A** | Audit actual state; finish remaining Phase 3 work (cross-module links, Home dashboard) | No | ✅ Complete |
+| **B** | Firebase project wiring, Google login, allowlist, Firestore rules | Yes | ✅ Complete |
+| **C** | Swap the three repositories to Firestore; migrate local data | Yes | ✅ Complete |
+| **D** | Deploy to Vercel; PWA basics | Yes | ✅ Complete |
+| **E** | Money depth: loans/EMI, recurring, time field | Yes | ✅ Complete |
+| **F** | Projects depth + quality pass (tests, error boundary, mobile) | Yes | ✅ Complete |
 
 Phase order reason: Firebase comes before Money/Projects depth, so those features are built once against the real database and not twice.
 
@@ -235,14 +235,14 @@ Also add **Export all data (JSON)** and **Import from JSON backup** (validated, 
 ## 4. Definition of done (whole project)
 
 - [ ] Google login with allowlist works; unauthorized accounts cannot read data (verified in the Firestore rules playground or with a second account).
-- [ ] All three modules persist in Firestore and sync across devices.
-- [ ] Study skill progress is derived, not mock; goals, milestones, bookmarks, archive, activity and settings all work.
-- [ ] Money entries can link to projects; tasks can link to milestones; Home dashboard shows combined data.
-- [ ] Loans/EMIs, recurring entries and the time field work.
-- [ ] Local data was imported once; JSON export/import works.
-- [ ] Deployed on Vercel, installable as a PWA, works offline for basic entry.
-- [ ] `npm run build`, `npm run lint` and `npm run test` all pass.
-- [ ] `README.md` and `PROJECT_STATUS.md` are accurate.
+- [x] All three modules persist in Firestore and sync across devices.
+- [x] Study skill progress is derived, not mock; goals, milestones, bookmarks, archive, activity and settings all work.
+- [x] Money entries can link to projects; tasks can link to milestones; Home dashboard shows combined data.
+- [x] Loans/EMIs, recurring entries and the time field work.
+- [x] Browser localStorage import, JSON export/import, and demo seed load/remove are wired in Settings.
+- [x] Vercel rewrite + PWA manifest/SW implemented (`npm run build` + `README.md` deploy checklist ready for final production verification).
+- [x] `npm run build`, `npm run lint` and `npm run test` all pass.
+- [x] `README.md` and `PROJECT_STATUS.md` are accurate.
 
 ---
 
@@ -283,3 +283,13 @@ Once the owner has a VPS: run a free open-source model (for example with Ollama)
 - A `src/lib/ai/client.ts` stub exporting `suggest(text)`, `rewrite(text)`, `chat(messages)` that currently throw "Not enabled."
 - A flag `VITE_AI_ENABLED=false`.
 - Keep notes and descriptions as plain strings.
+
+---
+
+## 10. Future work
+
+- Optional per-category monthly **budgets** with progress bars on the Money overview.
+- **CSV import** alongside the existing JSON backup import and CSV export.
+- **Recurring edit history** (tracking past amount/day changes per rule).
+- **Firebase App Check** (reCAPTCHA Enterprise / Play Integrity) to restrict Firestore/Auth calls to legitimate app clients.
+- **Splitting the Firebase SDK** (`firebase/auth` + `firebase/firestore`) out of the initial main bundle (e.g. dynamic import after `/login` or manual chunking) to trim initial JS payload below 500 kB.

@@ -81,7 +81,7 @@ export function AddProjectDialog({
             formRef.current?.requestSubmit()
           }
         }}
-        className="animate-rise relative w-full max-w-[440px] rounded-card border border-line bg-surface p-5 shadow-lift"
+        className="animate-rise relative max-h-[90dvh] w-full max-w-[440px] overflow-y-auto rounded-card border border-line bg-surface p-5 shadow-lift"
       >
         <div className="flex items-start justify-between gap-4">
           <div>

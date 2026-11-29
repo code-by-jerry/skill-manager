@@ -125,9 +125,9 @@ function heatLevel(minutes: number): HeatLevel {
   return 4
 }
 
-function buildWeek(minutesByDate: Map<string, number>): DayStat[] {
-  const weekStart = startOfWeek(new Date())
-  const today = startOfDay(new Date())
+function buildWeek(minutesByDate: Map<string, number>, referenceDate = new Date()): DayStat[] {
+  const weekStart = startOfWeek(referenceDate)
+  const today = startOfDay(referenceDate)
 
   return weekLabels.map((label, index) => {
     const date = addDays(weekStart, index)
@@ -141,9 +141,13 @@ function buildWeek(minutesByDate: Map<string, number>): DayStat[] {
   })
 }
 
-function buildHeatmap(minutesByDate: Map<string, number>, weekCount: number): Heatmap {
-  const firstWeekStart = addDays(startOfWeek(new Date()), -(weekCount - 1) * 7)
-  const today = startOfDay(new Date())
+function buildHeatmap(
+  minutesByDate: Map<string, number>,
+  weekCount: number,
+  referenceDate = new Date(),
+): Heatmap {
+  const firstWeekStart = addDays(startOfWeek(referenceDate), -(weekCount - 1) * 7)
+  const today = startOfDay(referenceDate)
   const weeks: HeatCell[][] = []
   const monthLabels: Array<{ index: number; label: string }> = []
   let totalMinutes = 0
@@ -184,8 +188,8 @@ function countCompletedBetween(items: LearningItem[], start: Date, end: Date) {
   }).length
 }
 
-function currentStreak(minutesByDate: Map<string, number>) {
-  const today = startOfDay(new Date())
+function currentStreak(minutesByDate: Map<string, number>, referenceDate = new Date()) {
+  const today = startOfDay(referenceDate)
   let cursor = minutesOn(minutesByDate, today) > 0 ? today : addDays(today, -1)
   let streak = 0
 
@@ -226,14 +230,14 @@ function bestStreak(minutesByDate: Map<string, number>) {
  * and goals are derived here, so finishing an item or ticking a milestone is
  * reflected without touching any stored number.
  */
-export function buildDashboard(state: StudyState): DashboardData {
+export function buildDashboard(state: StudyState, referenceDate = new Date()): DashboardData {
   const minutesByDate = buildMinutesByDate(state.activityEvents)
-  const week = buildWeek(minutesByDate)
+  const week = buildWeek(minutesByDate, referenceDate)
   const weekMinutes = week.reduce((total, day) => total + day.minutes, 0)
-  const weekStart = startOfWeek(new Date())
+  const weekStart = startOfWeek(referenceDate)
   const nextWeekStart = addDays(weekStart, 7)
   const lastWeekStart = addDays(weekStart, -7)
-  const today = startOfDay(new Date())
+  const today = startOfDay(referenceDate)
 
   const skills: Skill[] = state.skills.map((skill) =>
     deriveSkill(skill, state.items, state.milestones),
@@ -255,14 +259,14 @@ export function buildDashboard(state: StudyState): DashboardData {
       completedThisWeek,
       completedDelta:
         completedThisWeek - countCompletedBetween(state.items, lastWeekStart, weekStart),
-      streakDays: currentStreak(minutesByDate),
+      streakDays: currentStreak(minutesByDate, referenceDate),
       bestStreakDays: bestStreak(minutesByDate),
       hoursThisWeek: Math.round((weekMinutes / 60) * 10) / 10,
       inProgress: inProgress.length,
       todayMinutes: minutesOn(minutesByDate, today),
     },
     week,
-    heatmap: buildHeatmap(minutesByDate, 12),
+    heatmap: buildHeatmap(minutesByDate, 12, referenceDate),
     continueLearning: [...inProgress].sort((a, b) => b.progress - a.progress).slice(0, 4),
     skills,
     topSkills: [...skills].sort((a, b) => b.hoursInvested - a.hoursInvested).slice(0, 4),

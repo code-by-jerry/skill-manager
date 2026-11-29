@@ -21,6 +21,9 @@ export function LearningBoard({
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [overStatus, setOverStatus] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
+  const [isTouchDevice] = useState(
+    () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches),
+  )
 
   return (
     <>
@@ -36,6 +39,7 @@ export function LearningBoard({
                 columnItems.length === 1 ? 'item' : 'items'
               }`}
               onDragOver={(event) => {
+                if (isTouchDevice) return
                 event.preventDefault()
                 event.dataTransfer.dropEffect = 'move'
                 setOverStatus(column.status)
@@ -46,6 +50,7 @@ export function LearningBoard({
                 }
               }}
               onDrop={(event) => {
+                if (isTouchDevice) return
                 event.preventDefault()
                 const itemId = event.dataTransfer.getData('text/plain')
                 const item = items.find((entry) => entry.id === itemId)
@@ -91,11 +96,15 @@ export function LearningBoard({
                     skillName={skillNames.get(item.skillId) ?? 'General'}
                     onEdit={onEdit}
                     dragging={draggingId === item.id}
-                    onDragStart={() => setDraggingId(item.id)}
-                    onDragEnd={() => {
-                      setDraggingId(null)
-                      setOverStatus(null)
-                    }}
+                    onDragStart={isTouchDevice ? undefined : () => setDraggingId(item.id)}
+                    onDragEnd={
+                      isTouchDevice
+                        ? undefined
+                        : () => {
+                            setDraggingId(null)
+                            setOverStatus(null)
+                          }
+                    }
                   />
                 ))}
 

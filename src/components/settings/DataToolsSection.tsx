@@ -1,5 +1,5 @@
 import { Database, Download, HardDriveUpload, Sparkles, Trash2, Upload, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   clearAllUserDataFromCloud,
   exportAllDataJson,
@@ -13,6 +13,7 @@ import {
   type BrowserImportPreview,
   type JsonBackupPayload,
 } from '../../data/backup'
+import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useComposer } from '../../store/composer-context'
 import { Badge } from '../ui/badge'
 import { Card, CardHeader } from '../ui/card'
@@ -37,17 +38,11 @@ function ClearAllDialog({
 }) {
   const [typed, setTyped] = useState('')
   const confirmed = typed.trim() === 'DELETE'
+  const dialogRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) {
-        event.preventDefault()
-        onCancel()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [busy, onCancel])
+  useDialogFocus(dialogRef, true, () => {
+    if (!busy) onCancel()
+  })
 
   return (
     <div
@@ -66,7 +61,11 @@ function ClearAllDialog({
         className="animate-fade absolute inset-0 cursor-default bg-ink/20 backdrop-blur-[2px]"
       />
 
-      <div className="animate-rise relative w-full max-w-[400px] rounded-card border border-line bg-surface p-5 shadow-lift">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="animate-rise relative max-h-[88dvh] w-full max-w-[400px] overflow-y-auto rounded-card border border-line bg-surface p-5 shadow-lift"
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="clear-all-title" className="text-[16px] font-semibold tracking-[-0.02em] text-ink">
@@ -142,17 +141,11 @@ function BrowserImportDialog({
     money: preview.money.valid && !preview.money.looksLikeUntouchedDemo,
     projects: preview.projects.valid && !preview.projects.looksLikeUntouchedDemo,
   })
+  const dialogRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) {
-        event.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [busy, onClose])
+  useDialogFocus(dialogRef, true, () => {
+    if (!busy) onClose()
+  })
 
   const anySelected = selected.study || selected.money || selected.projects
   const rows: Array<{
@@ -183,7 +176,11 @@ function BrowserImportDialog({
         className="animate-fade absolute inset-0 cursor-default bg-ink/20 backdrop-blur-[2px]"
       />
 
-      <div className="animate-rise relative w-full max-w-[460px] rounded-card border border-line bg-surface p-5 shadow-lift">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="animate-rise relative max-h-[88dvh] w-full max-w-[460px] overflow-y-auto rounded-card border border-line bg-surface p-5 shadow-lift"
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">

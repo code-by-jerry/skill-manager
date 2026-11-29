@@ -23,7 +23,7 @@ export const profile: UserProfile = {
   firstName: 'Alex',
   role: 'Frontend engineer · learning in public',
   initials: 'AR',
-  email: 'alex@loop.study',
+  email: 'alex@dailyjam.app',
 }
 
 export const settings: UserSettings = {

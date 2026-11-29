@@ -196,8 +196,8 @@ export function MoneyReportsPage() {
               height={168}
             />
           </div>
-          <div className="border-t border-line/70">
-            <table className="w-full text-[11.5px]">
+          <div className="overflow-x-auto border-t border-line/70">
+            <table className="w-full min-w-[420px] text-[11.5px]">
               <thead>
                 <tr className="text-left text-[10px] uppercase tracking-[0.08em] text-muted">
                   <th className="px-5 py-2 font-medium">Month</th>

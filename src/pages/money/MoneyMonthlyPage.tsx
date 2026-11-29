@@ -22,7 +22,7 @@ import { useMoney } from '../../store/money-context'
 const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 export function MoneyMonthlyPage() {
-  const { todayDate } = useClock()
+  const { today, todayDate } = useClock()
   const { status, entries, reload, openComposer } = useMoney()
   const [month, setMonth] = useState(() => startOfMonth(todayDate))
 
@@ -115,7 +115,7 @@ export function MoneyMonthlyPage() {
             action={<InOutLegend />}
           />
 
-          <div className="px-5 pb-5 pt-4">
+          <div className="px-3 pb-4 pt-3 sm:px-5 sm:pb-5 sm:pt-4">
             <div className="grid grid-cols-7 gap-1 text-center text-[9.5px] font-medium uppercase tracking-[0.06em] text-muted">
               {weekdayLabels.map((label) => (
                 <span key={label} className="py-1">
@@ -129,7 +129,7 @@ export function MoneyMonthlyPage() {
 
                 const day = byDay.get(cell.date)
                 const net = (day?.in ?? 0) - (day?.out ?? 0)
-                const isToday = cell.date === toISODate(new Date())
+                const isToday = cell.date === today
 
                 return (
                   <div

@@ -73,7 +73,7 @@ export function MilestoneDialog({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="animate-rise relative w-full max-w-[380px] rounded-card border border-line bg-surface p-5 shadow-lift"
+        className="animate-rise relative max-h-[90dvh] w-full max-w-[380px] overflow-y-auto rounded-card border border-line bg-surface p-5 shadow-lift"
       >
         <div className="flex items-start justify-between gap-4">
           <div>

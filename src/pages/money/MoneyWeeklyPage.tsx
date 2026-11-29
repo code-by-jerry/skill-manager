@@ -5,7 +5,7 @@ import { MoneyError, MoneyPageSkeleton } from '../../components/money/MoneyState
 import { MoneyStat } from '../../components/money/MoneyStat'
 import { WeekStepper } from '../../components/money/Steppers'
 import { Card, CardHeader } from '../../components/ui/card'
-import { addDays, startOfWeek, toISODate } from '../../lib/date'
+import { addDays, startOfWeek } from '../../lib/date'
 import {
   dailySeries,
   inRange,
@@ -25,7 +25,7 @@ function delta(current: number, previous: number) {
 }
 
 export function MoneyWeeklyPage() {
-  const { todayDate } = useClock()
+  const { today, todayDate } = useClock()
   const { status, entries, reload, openComposer } = useMoney()
   const [week, setWeek] = useState(() => todayDate)
 
@@ -119,7 +119,7 @@ export function MoneyWeeklyPage() {
                 label: day.label,
                 in: day.in,
                 out: day.out,
-                highlight: day.date === toISODate(new Date()),
+                highlight: day.date === today,
               }))}
               height={168}
             />
@@ -128,7 +128,8 @@ export function MoneyWeeklyPage() {
 
         <Card>
           <CardHeader title="This week's days" description="Tap a day in Daily to see its entries." />
-          <table className="mt-3 w-full text-[11.5px]">
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[320px] text-[11.5px]">
             <thead>
               <tr className="text-left text-[10px] uppercase tracking-[0.08em] text-muted">
                 <th className="px-5 py-1.5 font-medium">Day</th>
@@ -156,7 +157,8 @@ export function MoneyWeeklyPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
           <div className="px-5 pb-4 pt-2">
             <p className="text-[10.5px] leading-relaxed text-muted">
               {biggest

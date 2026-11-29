@@ -18,6 +18,7 @@ import type {
 } from '../data/types'
 import { toISODate } from '../lib/date'
 import { useAuth } from './auth-context'
+import { useClock } from './clock-context'
 import { StudyContext, type LoadStatus } from './study-context'
 import { useToast } from './toast-context'
 
@@ -189,21 +190,25 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
     }
   }, [user, settings.role])
 
+  const { todayDate } = useClock()
   const dashboard = useMemo(
     () =>
       status === 'ready'
-        ? buildDashboard({
-            items,
-            skills,
-            milestones,
-            goals,
-            focus,
-            activityEvents,
-            profile,
-            settings,
-          })
+        ? buildDashboard(
+            {
+              items,
+              skills,
+              milestones,
+              goals,
+              focus,
+              activityEvents,
+              profile,
+              settings,
+            },
+            todayDate,
+          )
         : null,
-    [status, items, skills, milestones, goals, focus, activityEvents, profile, settings],
+    [status, items, skills, milestones, goals, focus, activityEvents, profile, settings, todayDate],
   )
 
   const toggleFocusTask = useCallback(

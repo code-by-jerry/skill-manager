@@ -9,7 +9,7 @@ export function exportMoneyCsv(entries: MoneyEntry[]) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `loop-money-${toISODate(new Date())}.csv`
+  link.download = `daily-jam-money-${toISODate(new Date())}.csv`
   link.click()
   URL.revokeObjectURL(url)
 

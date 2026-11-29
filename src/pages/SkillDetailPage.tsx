@@ -16,12 +16,14 @@ import { cn } from '../lib/cn'
 import { formatDueDate, formatDuration, formatTargetDate } from '../lib/format'
 import { itemTypeMeta, statusMeta } from '../lib/item-meta'
 import { skillLevelTone, skillWeeks, summarizeSkill } from '../lib/skills'
+import { useClock } from '../store/clock-context'
 import { useComposer } from '../store/composer-context'
 import { useStudy } from '../store/study-context'
 
 export function SkillDetailPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const { todayDate } = useClock()
   const {
     status,
     dashboard,
@@ -50,8 +52,8 @@ export function SkillDetailPage() {
     [skill, items, milestones],
   )
   const weeks = useMemo(
-    () => (skill ? skillWeeks(skill.id, items, activity) : []),
-    [skill, items, activity],
+    () => (skill ? skillWeeks(skill.id, items, activity, 8, todayDate) : []),
+    [skill, items, activity, todayDate],
   )
 
   if (status === 'loading' && !dashboard) {

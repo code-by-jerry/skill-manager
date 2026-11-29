@@ -1,9 +1,9 @@
-# AGENTS.md — Loop
+# AGENTS.md — Daily Jam
 
 Short rules for any AI coding agent working in this repo. For the full roadmap and phases, read `ANTIGRAVITY_PLAN.md`. For current progress, read `PROJECT_STATUS.md`.
 
 ## What this project is
-**Loop** is a personal workspace app for 1–2 users, with three modules behind a switcher: **Study**, **Money**, **Projects**.
+**Daily Jam** is a personal workspace app for 1–2 users, with three modules behind a switcher: **Study**, **Money**, **Projects**.
 Stack: Vite, React 19, TypeScript, Tailwind v4, react-router-dom 7, lucide-react. Backend (being added): Firebase Auth + Cloud Firestore (free Spark plan), deployed on Vercel. No server code, no Cloud Functions.
 
 ## Before you start any task
