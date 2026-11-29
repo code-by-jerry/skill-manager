@@ -20,7 +20,7 @@ export function FirebaseConfigError({ missingKeys }: { missingKeys: string[] }) 
         </div>
 
         <p className="mt-4 text-[13px] leading-relaxed text-ink-soft">
-          Loop could not start Firebase because the following environment{' '}
+          Daily Jam could not start Firebase because the following environment{' '}
           {missingKeys.length === 1 ? 'variable is' : 'variables are'} missing:
         </p>
 

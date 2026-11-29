@@ -47,10 +47,10 @@ export function LoginPage() {
     <div className="relative flex min-h-dvh flex-col justify-between bg-canvas px-4 py-6 sm:px-6">
       <div className="mx-auto flex w-full max-w-[420px] items-center justify-between">
         <div className="inline-flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-[11px] bg-accent text-[15px] font-semibold text-white shadow-card dark:text-[#15132e]">
-            L
+          <span className="grid size-9 place-items-center rounded-[11px] bg-accent text-[13px] font-semibold tracking-[-0.02em] text-white shadow-card dark:text-[#15132e]">
+            DJ
           </span>
-          <span className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Loop</span>
+          <span className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Daily Jam</span>
         </div>
         <ThemeToggle />
       </div>
@@ -70,7 +70,7 @@ export function LoginPage() {
                 Personal workspace
               </p>
               <h1 className="mt-2 text-[24px] font-semibold leading-[1.15] tracking-[-0.03em] text-ink">
-                Sign in to Loop
+                Sign in to Daily Jam
               </h1>
               <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
                 Study, money and projects in one calm place. Access is limited to allow-listed

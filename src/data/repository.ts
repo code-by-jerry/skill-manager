@@ -71,10 +71,10 @@ export function createEmptyStudyState(): StudyState {
     activityEvents: [],
     dailyActivity: [],
     profile: {
-      name: 'Loop User',
-      firstName: 'Loop',
+      name: 'Daily Jam User',
+      firstName: 'there',
       role: 'Personal workspace',
-      initials: 'LU',
+      initials: 'DJ',
       email: '',
     },
     settings: seedSettings,

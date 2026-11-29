@@ -10,11 +10,11 @@ export function MobileHeader() {
 
   return (
     <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line/80 bg-canvas/85 px-4 py-3 backdrop-blur-lg lg:hidden">
-      <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="Loop — dashboard">
-        <span className="grid size-8 place-items-center rounded-[10px] bg-accent text-[13px] font-semibold text-white dark:text-[#15132e]">
-          L
+      <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="Daily Jam — dashboard">
+        <span className="grid size-8 place-items-center rounded-[10px] bg-accent text-[12px] font-semibold tracking-[-0.02em] text-white dark:text-[#15132e]">
+          DJ
         </span>
-        <span className="text-[14.5px] font-semibold tracking-[-0.02em]">Loop</span>
+        <span className="text-[14.5px] font-semibold tracking-[-0.02em]">Daily Jam</span>
       </Link>
 
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">

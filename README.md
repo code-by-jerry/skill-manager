@@ -1,4 +1,4 @@
-# Loop
+# Daily Jam
 
 A personal daily workspace for **Study** (learning items, skills, goals, milestones), **Money** (daily account book, breakdowns, reports), and **Projects** (projects, kanban board, subtasks).
 

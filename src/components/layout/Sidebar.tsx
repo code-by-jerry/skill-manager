@@ -32,13 +32,13 @@ export function Sidebar() {
         <Link
           to="/"
           className="inline-flex items-center gap-2.5 rounded-xl transition-opacity hover:opacity-90"
-          aria-label="Loop — home"
+          aria-label="Daily Jam — home"
         >
-          <span className="grid size-9 place-items-center rounded-[11px] bg-accent text-[15px] font-semibold text-white shadow-card dark:text-[#15132e]">
-            L
+          <span className="grid size-9 place-items-center rounded-[11px] bg-accent text-[13px] font-semibold tracking-[-0.02em] text-white shadow-card dark:text-[#15132e]">
+            DJ
           </span>
           <span className="leading-tight">
-            <span className="block text-[15px] font-semibold tracking-[-0.02em]">Loop</span>
+            <span className="block text-[15px] font-semibold tracking-[-0.02em]">Daily Jam</span>
             <span className="block text-[11px] text-muted">{active.tagline}</span>
           </span>
         </Link>
