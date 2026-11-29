@@ -55,7 +55,11 @@ function RequireAuth() {
   return (
     <StudyStoreProvider>
       <ComposerProvider>
-        <Outlet />
+        <MoneyProvider>
+          <ProjectsProvider>
+            <Outlet />
+          </ProjectsProvider>
+        </MoneyProvider>
       </ComposerProvider>
     </StudyStoreProvider>
   )
@@ -87,7 +91,7 @@ export default function App() {
                   <Route path="activity" element={<ActivityPage />} />
                   <Route path="settings" element={<SettingsPage />} />
 
-                  <Route path="money" element={<MoneyProvider />}>
+                  <Route path="money">
                     <Route index element={<MoneyOverviewPage />} />
                     <Route path="transactions" element={<MoneyTransactionsPage />} />
                     <Route path="daily" element={<MoneyDailyPage />} />
@@ -96,7 +100,7 @@ export default function App() {
                     <Route path="reports" element={<MoneyReportsPage />} />
                   </Route>
 
-                  <Route path="projects" element={<ProjectsProvider />}>
+                  <Route path="projects">
                     <Route index element={<ProjectsPage />} />
                     <Route path="board" element={<ProjectBoardPage />} />
                   </Route>

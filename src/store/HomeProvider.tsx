@@ -1,47 +1,30 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Outlet } from 'react-router-dom'
-import { moneyApi } from '../data/money/repository'
-import type { MoneyEntry } from '../data/money/types'
-import { projectsApi } from '../data/projects/repository'
-import type { Project, ProjectTask } from '../data/projects/types'
 import { toISODate } from '../lib/date'
 import { HomeContext, type HomeStatus } from './home-context'
+import { useMoney } from './money-context'
+import { useProjects } from './projects-context'
 
 /**
- * Home reads money and project data without owning it — both modules keep
- * their own providers and remain the only writers.
+ * Home reads from MoneyProvider and ProjectsProvider so each Firestore
+ * collection keeps a single shared listener across the app.
  */
 export function HomeProvider() {
-  const [entries, setEntries] = useState<MoneyEntry[]>([])
-  const [projects, setProjects] = useState<Project[]>([])
-  const [tasks, setTasks] = useState<ProjectTask[]>([])
-  const [today, setToday] = useState('')
-  const [status, setStatus] = useState<HomeStatus>('loading')
+  const { status: moneyStatus, entries, reload: reloadMoney } = useMoney()
+  const { status: projectsStatus, projects, tasks, reload: reloadProjects } = useProjects()
+  const [today] = useState(() => toISODate(new Date()))
 
-  const load = useCallback(async () => {
-    try {
-      const [moneyEntries, projectData] = await Promise.all([
-        moneyApi.getEntries(),
-        projectsApi.getData(),
-      ])
-      setEntries(moneyEntries)
-      setProjects(projectData.projects)
-      setTasks(projectData.tasks)
-      setToday(toISODate(new Date()))
-      setStatus('ready')
-    } catch {
-      setStatus('error')
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const status: HomeStatus =
+    moneyStatus === 'error' || projectsStatus === 'error'
+      ? 'error'
+      : moneyStatus === 'loading' || projectsStatus === 'loading'
+        ? 'loading'
+        : 'ready'
 
   const reload = useCallback(() => {
-    setStatus('loading')
-    void load()
-  }, [load])
+    if (moneyStatus === 'error') reloadMoney()
+    if (projectsStatus === 'error') reloadProjects()
+  }, [moneyStatus, projectsStatus, reloadMoney, reloadProjects])
 
   const value = useMemo(
     () => ({ status, today, entries, projects, tasks, reload }),

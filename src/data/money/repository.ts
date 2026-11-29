@@ -1,49 +1,118 @@
-import type { MoneyEntry } from './types'
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore'
+import { addMonths, startOfMonth, toISODate } from '../../lib/date'
+import { auth, db } from '../../lib/firebase'
 import { stripUndefined } from '../clean'
-import { seedMoneyEntries } from './mock'
+import type { MoneyEntry } from './types'
 
-const STORAGE_KEY = 'loop-money-v1'
+const OLDER_PAGE_SIZE = 500
 
-function read(): MoneyEntry[] | null {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as MoneyEntry[]) : null
-  } catch {
-    return null
+function requireUserContext() {
+  if (!db || !auth) {
+    throw new Error('Firebase is not initialized.')
   }
-}
-
-function write(entries: MoneyEntry[]) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stripUndefined(entries)))
-  } catch {
-    // Private mode or a full quota — the app keeps working in memory.
+  const uid = auth.currentUser?.uid
+  if (!uid) {
+    throw new Error('You must be signed in to access Money data.')
   }
+  return { firestore: db, uid }
 }
 
-async function respond<T>(value: T): Promise<T> {
-  await new Promise((resolve) => setTimeout(resolve, 260))
-  return structuredClone(value)
+function entriesCollection(uid: string) {
+  const { firestore } = requireUserContext()
+  return collection(firestore, 'users', uid, 'moneyEntries')
 }
 
-/**
- * Same pattern as `studyApi`: the UI only ever talks to this object, so the
- * localStorage source can become a real database without touching a screen.
- */
+function entryDoc(uid: string, entryId: string) {
+  const { firestore } = requireUserContext()
+  return doc(firestore, 'users', uid, 'moneyEntries', entryId)
+}
+
+function sortEntries(entries: MoneyEntry[]): MoneyEntry[] {
+  return [...entries].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+}
+
+/** First day of the 13-month default window (current month + 12 previous months). */
+export function defaultMoneyWindowStart(referenceDate = new Date()): string {
+  return toISODate(addMonths(startOfMonth(referenceDate), -12))
+}
+
 export const moneyApi = {
-  async getEntries(): Promise<MoneyEntry[]> {
-    const stored = read()
-    if (stored) return respond(stored)
+  subscribe(
+    onChange: (entries: MoneyEntry[]) => void,
+    onError: (error: Error) => void,
+    sinceDate = defaultMoneyWindowStart(),
+  ): Unsubscribe {
+    const { uid } = requireUserContext()
+    const entriesQuery = query(
+      entriesCollection(uid),
+      where('date', '>=', sinceDate),
+      orderBy('date', 'desc'),
+    )
 
-    const seeded = seedMoneyEntries()
-    write(seeded)
-    return respond(seeded)
+    return onSnapshot(
+      entriesQuery,
+      (snapshot) => {
+        const entries = snapshot.docs.map((item) => ({
+          ...(item.data() as Omit<MoneyEntry, 'id'>),
+          id: item.id,
+        }))
+        onChange(sortEntries(entries))
+      },
+      (error) => {
+        onError(error)
+      },
+    )
   },
 
-  async saveEntries(entries: MoneyEntry[]): Promise<void> {
-    write(entries)
+  async add(entry: MoneyEntry): Promise<void> {
+    const { uid } = requireUserContext()
+    await setDoc(entryDoc(uid, entry.id), stripUndefined(entry))
+  },
+
+  async update(entry: MoneyEntry): Promise<void> {
+    const { uid } = requireUserContext()
+    await setDoc(entryDoc(uid, entry.id), stripUndefined(entry))
+  },
+
+  async remove(entryId: string): Promise<void> {
+    const { uid } = requireUserContext()
+    await deleteDoc(entryDoc(uid, entryId))
+  },
+
+  async loadOlder(
+    beforeDate: string,
+    pageSize = OLDER_PAGE_SIZE,
+  ): Promise<{ entries: MoneyEntry[]; hasMore: boolean }> {
+    const { uid } = requireUserContext()
+    const olderQuery = query(
+      entriesCollection(uid),
+      where('date', '<', beforeDate),
+      orderBy('date', 'desc'),
+      limit(pageSize),
+    )
+
+    const snapshot = await getDocs(olderQuery)
+    const entries = snapshot.docs.map((item) => ({
+      ...(item.data() as Omit<MoneyEntry, 'id'>),
+      id: item.id,
+    }))
+
+    return {
+      entries: sortEntries(entries),
+      hasMore: snapshot.docs.length === pageSize,
+    }
   },
 
   /** JSON-ish CSV of the entries passed in, newest first. */

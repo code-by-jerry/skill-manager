@@ -21,10 +21,19 @@ import { methodMeta } from '../../lib/money/meta'
 import { useComposer } from '../../store/composer-context'
 import { useMoney } from '../../store/money-context'
 
-const ranges = [3, 6, 12] as const
+const ranges = [3, 6, 12, 24] as const
 
 export function MoneyReportsPage() {
-  const { status, entries, reload, addEntry } = useMoney()
+  const {
+    status,
+    entries,
+    loadingOlder,
+    hasOlderEntries,
+    olderError,
+    loadOlderEntries,
+    reload,
+    addEntry,
+  } = useMoney()
   const { notify } = useComposer()
   const [months, setMonths] = useState<(typeof ranges)[number]>(6)
 
@@ -86,7 +95,12 @@ export function MoneyReportsPage() {
                 key={option}
                 type="button"
                 aria-pressed={months === option}
-                onClick={() => setMonths(option)}
+                onClick={() => {
+                  setMonths(option)
+                  if (option > 12 && hasOlderEntries && !loadingOlder) {
+                    void loadOlderEntries()
+                  }
+                }}
                 className={cn(
                   'h-7 rounded-lg px-2.5 text-[11.5px] font-medium transition-colors duration-200',
                   months === option ? 'bg-accent-soft text-accent-ink' : 'text-muted hover:text-ink',
@@ -96,19 +110,54 @@ export function MoneyReportsPage() {
               </button>
             ))}
           </div>
+          {hasOlderEntries ? (
+            <button
+              type="button"
+              disabled={loadingOlder}
+              onClick={() => void loadOlderEntries()}
+              className="inline-flex h-[38px] items-center rounded-xl border border-line bg-surface px-3 text-[12px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {loadingOlder ? 'Loading older entries…' : 'Load older'}
+            </button>
+          ) : null}
           <button
             type="button"
+            disabled={rangeEntries.length === 0}
             onClick={() => {
               const count = exportMoneyCsv(rangeEntries)
               notify(`${count} ${count === 1 ? 'entry' : 'entries'} exported.`)
             }}
-            className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-[12.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+            className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-[12.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Download className="size-3.5" strokeWidth={2} aria-hidden="true" />
             Export
           </button>
         </div>
       </header>
+
+      {loadingOlder ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-4 rounded-xl border border-line bg-surface px-4 py-2.5 text-[12px] text-ink-soft shadow-card"
+        >
+          Loading older entries…
+        </div>
+      ) : olderError ? (
+        <div
+          role="alert"
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/25 bg-danger-soft px-4 py-2.5 text-[12px] text-danger"
+        >
+          <span>{olderError}</span>
+          <button
+            type="button"
+            onClick={() => void loadOlderEntries()}
+            className="rounded-lg border border-danger/30 bg-surface px-2.5 py-1 text-[11px] font-medium text-danger transition-colors hover:bg-soft"
+          >
+            Try again
+          </button>
+        </div>
+      ) : null}
 
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <MoneyStat label="Money in" value={formatCompactMoney(totals.in)} tone="success" note={`${months} months`} />

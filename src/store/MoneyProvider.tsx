@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { MoneyComposer } from '../components/money/MoneyComposer'
-import { moneyApi } from '../data/money/repository'
-import { projectsApi } from '../data/projects/repository'
-import type { Project } from '../data/projects/types'
+import { defaultMoneyWindowStart, moneyApi } from '../data/money/repository'
+import type { MoneyEntry } from '../data/money/types'
+import { useAuth } from './auth-context'
+import { useComposer } from './composer-context'
 import type {
   MoneyComposerOptions,
   MoneyComposerState,
@@ -20,40 +21,79 @@ const closedState: MoneyComposerState = {
   kind: null,
 }
 
-export function MoneyProvider() {
-  const [entries, setEntries] = useState<MoneyContextValue['entries']>([])
-  const [projects, setProjects] = useState<Project[]>([])
+function sortEntries(list: MoneyEntry[]): MoneyEntry[] {
+  return [...list].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+}
+
+function mergeEntries(older: MoneyEntry[], recent: MoneyEntry[]): MoneyEntry[] {
+  if (older.length === 0) return recent
+  const byId = new Map<string, MoneyEntry>()
+  older.forEach((entry) => byId.set(entry.id, entry))
+  recent.forEach((entry) => byId.set(entry.id, entry))
+  return sortEntries([...byId.values()])
+}
+
+export function MoneyProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  const { pathname } = useLocation()
+  const { notify } = useComposer()
+  const [windowStart] = useState(() => defaultMoneyWindowStart())
+  const [recentEntries, setRecentEntries] = useState<MoneyEntry[]>([])
+  const [olderEntries, setOlderEntries] = useState<MoneyEntry[]>([])
   const [status, setStatus] = useState<MoneyStatus>('loading')
+  const [retryKey, setRetryKey] = useState(0)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const [hasOlderEntries, setHasOlderEntries] = useState(true)
+  const [olderError, setOlderError] = useState<string | null>(null)
   const [composer, setComposer] = useState<MoneyComposerState>(closedState)
 
-  const load = useCallback(async () => {
-    try {
-      const [loaded, projectData] = await Promise.all([
-        moneyApi.getEntries(),
-        projectsApi.getData(),
-      ])
-      setEntries(loaded)
-      setProjects(projectData.projects)
-      setStatus('ready')
-    } catch {
-      setStatus('error')
-    }
-  }, [])
+  const uid = user?.uid ?? null
 
   useEffect(() => {
-    void load()
-  }, [load])
+    if (!uid) return
 
-  // Every edit is written straight back to the browser store.
-  useEffect(() => {
-    if (status !== 'ready') return
-    void moneyApi.saveEntries(entries)
-  }, [entries, status])
+    const unsubscribe = moneyApi.subscribe(
+      (loaded) => {
+        setRecentEntries(loaded)
+        setStatus('ready')
+      },
+      () => {
+        setStatus('error')
+      },
+      windowStart,
+    )
+
+    return unsubscribe
+  }, [uid, windowStart, retryKey])
+
+  const entries = useMemo(
+    () => mergeEntries(olderEntries, recentEntries),
+    [olderEntries, recentEntries],
+  )
 
   const reload = useCallback(() => {
     setStatus('loading')
-    void load()
-  }, [load])
+    setRetryKey((current) => current + 1)
+  }, [])
+
+  const loadOlderEntries = useCallback(async () => {
+    if (loadingOlder || !hasOlderEntries) return
+
+    const beforeDate = olderEntries.length > 0 ? olderEntries[0].date : windowStart
+    setLoadingOlder(true)
+    setOlderError(null)
+
+    try {
+      const result = await moneyApi.loadOlder(beforeDate)
+      setOlderEntries((current) => mergeEntries(result.entries, current))
+      setHasOlderEntries(result.hasMore)
+    } catch {
+      setOlderError('Could not load older entries. Try again.')
+      notify('Could not load older entries.', 'error')
+    } finally {
+      setLoadingOlder(false)
+    }
+  }, [loadingOlder, hasOlderEntries, olderEntries, windowStart, notify])
 
   const openComposer = useCallback((options?: MoneyComposerOptions) => {
     setComposer({
@@ -69,56 +109,140 @@ export function MoneyProvider() {
     setComposer((current) => ({ ...current, open: false }))
   }, [])
 
-  const addEntry = useCallback<MoneyContextValue['addEntry']>((draft) => {
-    const entry = {
-      id: `mny-${Date.now().toString(36)}`,
-      date: draft.date,
-      direction: draft.direction,
-      kind: draft.kind,
-      category: draft.kind === 'expense' ? draft.category : undefined,
-      method: draft.method,
-      amount: Math.max(1, Math.round(draft.amount)),
-      note: draft.note.trim() || undefined,
-      person: draft.person.trim() || undefined,
-      projectId: draft.projectId || undefined,
-      createdAt: new Date().toISOString(),
-    }
+  const addEntry = useCallback<MoneyContextValue['addEntry']>(
+    (draft) => {
+      const entry: MoneyEntry = {
+        id: `mny-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        date: draft.date,
+        direction: draft.direction,
+        kind: draft.kind,
+        category: draft.kind === 'expense' ? draft.category : undefined,
+        method: draft.method,
+        amount: Math.max(1, Math.round(draft.amount)),
+        note: draft.note.trim() || undefined,
+        person: draft.person.trim() || undefined,
+        projectId: draft.projectId || undefined,
+        createdAt: new Date().toISOString(),
+      }
 
-    setEntries((current) =>
-      [...current, entry].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)),
-    )
-  }, [])
+      if (entry.date >= windowStart) {
+        setRecentEntries((current) => sortEntries([...current, entry]))
+      } else {
+        setOlderEntries((current) => sortEntries([...current, entry]))
+      }
 
-  const updateEntry = useCallback<MoneyContextValue['updateEntry']>((entryId, draft) => {
-    setEntries((current) =>
-      current
-        .map((entry) =>
-          entry.id === entryId
-            ? {
-                ...entry,
-                date: draft.date,
-                direction: draft.direction,
-                kind: draft.kind,
-                category: draft.kind === 'expense' ? draft.category : undefined,
-                method: draft.method,
-                amount: Math.max(1, Math.round(draft.amount)),
-                note: draft.note.trim() || undefined,
-                person: draft.person.trim() || undefined,
-                projectId: draft.projectId || undefined,
-              }
-            : entry,
+      void moneyApi.add(entry).catch(() => {
+        if (entry.date >= windowStart) {
+          setRecentEntries((current) => current.filter((item) => item.id !== entry.id))
+        } else {
+          setOlderEntries((current) => current.filter((item) => item.id !== entry.id))
+        }
+        notify('Could not save entry. Changes reverted.', 'error')
+      })
+    },
+    [windowStart, notify],
+  )
+
+  const updateEntry = useCallback<MoneyContextValue['updateEntry']>(
+    (entryId, draft) => {
+      const previous = entries.find((item) => item.id === entryId)
+      if (!previous) return
+
+      const updated: MoneyEntry = {
+        ...previous,
+        date: draft.date,
+        direction: draft.direction,
+        kind: draft.kind,
+        category: draft.kind === 'expense' ? draft.category : undefined,
+        method: draft.method,
+        amount: Math.max(1, Math.round(draft.amount)),
+        note: draft.note.trim() || undefined,
+        person: draft.person.trim() || undefined,
+        projectId: draft.projectId || undefined,
+      }
+
+      const wasRecent = recentEntries.some((item) => item.id === entryId)
+      const isRecent = updated.date >= windowStart
+
+      if (isRecent) {
+        setRecentEntries((current) =>
+          sortEntries(
+            current.some((item) => item.id === entryId)
+              ? current.map((item) => (item.id === entryId ? updated : item))
+              : [...current, updated],
+          ),
         )
-        .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)),
-    )
-  }, [])
+        if (!wasRecent) {
+          setOlderEntries((current) => current.filter((item) => item.id !== entryId))
+        }
+      } else {
+        setOlderEntries((current) =>
+          sortEntries(
+            current.some((item) => item.id === entryId)
+              ? current.map((item) => (item.id === entryId ? updated : item))
+              : [...current, updated],
+          ),
+        )
+        if (wasRecent) {
+          setRecentEntries((current) => current.filter((item) => item.id !== entryId))
+        }
+      }
 
-  const deleteEntry = useCallback((entryId: string) => {
-    setEntries((current) => current.filter((entry) => entry.id !== entryId))
-  }, [])
+      void moneyApi.update(updated).catch(() => {
+        if (wasRecent) {
+          setRecentEntries((current) =>
+            sortEntries(
+              current.some((item) => item.id === entryId)
+                ? current.map((item) => (item.id === entryId ? previous : item))
+                : [...current, previous],
+            ),
+          )
+          setOlderEntries((current) => current.filter((item) => item.id !== entryId))
+        } else {
+          setOlderEntries((current) =>
+            sortEntries(
+              current.some((item) => item.id === entryId)
+                ? current.map((item) => (item.id === entryId ? previous : item))
+                : [...current, previous],
+            ),
+          )
+          setRecentEntries((current) => current.filter((item) => item.id !== entryId))
+        }
+        notify('Could not update entry. Changes reverted.', 'error')
+      })
+    },
+    [entries, recentEntries, windowStart, notify],
+  )
+
+  const deleteEntry = useCallback(
+    (entryId: string) => {
+      const previous = entries.find((item) => item.id === entryId)
+      if (!previous) return
+      const wasRecent = recentEntries.some((item) => item.id === entryId)
+
+      setRecentEntries((current) => current.filter((entry) => entry.id !== entryId))
+      setOlderEntries((current) => current.filter((entry) => entry.id !== entryId))
+
+      void moneyApi.remove(entryId).catch(() => {
+        if (wasRecent) {
+          setRecentEntries((current) =>
+            current.some((item) => item.id === entryId) ? current : sortEntries([...current, previous]),
+          )
+        } else {
+          setOlderEntries((current) =>
+            current.some((item) => item.id === entryId) ? current : sortEntries([...current, previous]),
+          )
+        }
+        notify('Could not delete entry. Changes reverted.', 'error')
+      })
+    },
+    [entries, recentEntries, notify],
+  )
 
   // `N` adds an entry anywhere inside the Money module.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!pathname.startsWith('/money')) return
       if (event.key.toLowerCase() !== 'n') return
       if (event.metaKey || event.ctrlKey || event.altKey) return
 
@@ -139,13 +263,16 @@ export function MoneyProvider() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [openComposer])
+  }, [openComposer, pathname])
 
   const value = useMemo(
     () => ({
       status,
       entries,
-      projects,
+      loadingOlder,
+      hasOlderEntries,
+      olderError,
+      loadOlderEntries,
       reload,
       addEntry,
       updateEntry,
@@ -157,7 +284,10 @@ export function MoneyProvider() {
     [
       status,
       entries,
-      projects,
+      loadingOlder,
+      hasOlderEntries,
+      olderError,
+      loadOlderEntries,
       reload,
       addEntry,
       updateEntry,
@@ -170,7 +300,7 @@ export function MoneyProvider() {
 
   return (
     <MoneyContext.Provider value={value}>
-      <Outlet />
+      {children}
       <MoneyComposer />
     </MoneyContext.Provider>
   )

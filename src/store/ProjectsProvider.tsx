@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { TaskComposer } from '../components/projects/TaskComposer'
 import { ConfirmDialog } from '../components/ui/confirm-dialog'
-import { moneyApi } from '../data/money/repository'
-import type { MoneyEntry } from '../data/money/types'
 import { projectsApi } from '../data/projects/repository'
 import type { Project, ProjectDraft, ProjectTask, TaskStatus } from '../data/projects/types'
-import { toISODate } from '../lib/date'
+import { useAuth } from './auth-context'
+import { useComposer } from './composer-context'
+import { useMoney } from './money-context'
 import type {
   ProjectsContextValue,
   ProjectsStatus,
@@ -14,8 +14,6 @@ import type {
 } from './projects-context'
 import { ProjectsContext } from './projects-context'
 import { useStudy } from './study-context'
-
-const today = () => toISODate(new Date())
 
 const closedComposer: TaskComposerState = {
   open: false,
@@ -26,46 +24,67 @@ const closedComposer: TaskComposerState = {
   title: null,
 }
 
-export function ProjectsProvider() {
+export function ProjectsProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  const { entries } = useMoney()
+  const { milestones, toggleMilestone } = useStudy()
+  const { pathname } = useLocation()
+  const { notify } = useComposer()
+
   const [projects, setProjects] = useState<Project[]>([])
   const [tasks, setTasks] = useState<ProjectTask[]>([])
-  const [entries, setEntries] = useState<MoneyEntry[]>([])
-  const [status, setStatus] = useState<ProjectsStatus>('loading')
+  const [projectsStatus, setProjectsStatus] = useState<ProjectsStatus>('loading')
+  const [tasksStatus, setTasksStatus] = useState<ProjectsStatus>('loading')
+  const [retryKey, setRetryKey] = useState(0)
   const [composer, setComposer] = useState<TaskComposerState>(closedComposer)
   const [milestonePrompt, setMilestonePrompt] = useState<{
     milestoneId: string
     taskTitle: string
   } | null>(null)
-  const { milestones, toggleMilestone } = useStudy()
 
-  const load = useCallback(async () => {
-    try {
-      const [data, moneyEntries] = await Promise.all([
-        projectsApi.getData(),
-        moneyApi.getEntries(),
-      ])
-      setProjects(data.projects)
-      setTasks(data.tasks)
-      setEntries(moneyEntries)
-      setStatus('ready')
-    } catch {
-      setStatus('error')
+  const uid = user?.uid ?? null
+
+  useEffect(() => {
+    if (!uid) return
+
+    const unsubscribeProjects = projectsApi.projects.subscribe(
+      (loaded) => {
+        setProjects(loaded)
+        setProjectsStatus('ready')
+      },
+      () => {
+        setProjectsStatus('error')
+      },
+    )
+
+    const unsubscribeTasks = projectsApi.tasks.subscribe(
+      (loaded) => {
+        setTasks(loaded)
+        setTasksStatus('ready')
+      },
+      () => {
+        setTasksStatus('error')
+      },
+    )
+
+    return () => {
+      unsubscribeProjects()
+      unsubscribeTasks()
     }
-  }, [])
+  }, [uid, retryKey])
 
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  useEffect(() => {
-    if (status !== 'ready') return
-    void projectsApi.saveData({ projects, tasks })
-  }, [projects, tasks, status])
+  const status: ProjectsStatus =
+    projectsStatus === 'error' || tasksStatus === 'error'
+      ? 'error'
+      : projectsStatus === 'loading' || tasksStatus === 'loading'
+        ? 'loading'
+        : 'ready'
 
   const reload = useCallback(() => {
-    setStatus('loading')
-    void load()
-  }, [load])
+    setProjectsStatus('loading')
+    setTasksStatus('loading')
+    setRetryKey((current) => current + 1)
+  }, [])
 
   const openComposer = useCallback<ProjectsContextValue['openComposer']>((options) => {
     setComposer({
@@ -99,6 +118,7 @@ export function ProjectsProvider() {
       const title = draft.title.trim()
       if (!title) return
 
+      const nowIso = new Date().toISOString()
       const previous = taskId ? tasks.find((entry) => entry.id === taskId) : undefined
       const milestoneId = draft.milestoneId.trim() || undefined
       const details = {
@@ -109,88 +129,117 @@ export function ProjectsProvider() {
       }
 
       if (taskId) {
-        setTasks((current) =>
-          current.map((task) =>
-            task.id === taskId
-              ? {
-                  ...task,
-                  ...details,
-                  completedAt: draft.status === 'done' ? (task.completedAt ?? today()) : null,
-                }
-              : task,
-          ),
-        )
+        if (!previous) return
+        const updated: ProjectTask = {
+          ...previous,
+          ...details,
+          completedAt: draft.status === 'done' ? (previous.completedAt ?? nowIso) : null,
+        }
+
+        setTasks((current) => current.map((task) => (task.id === taskId ? updated : task)))
+
+        void projectsApi.tasks.update(updated).catch(() => {
+          setTasks((current) => current.map((task) => (task.id === taskId ? previous : task)))
+          notify('Could not update task. Changes reverted.', 'error')
+        })
       } else {
         const created: ProjectTask = {
-          id: `task-${Date.now().toString(36)}`,
+          id: `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
           ...details,
-          createdAt: today(),
-          completedAt: draft.status === 'done' ? today() : null,
+          createdAt: nowIso,
+          completedAt: draft.status === 'done' ? nowIso : null,
         }
 
         setTasks((current) => [created, ...current])
+
+        void projectsApi.tasks.add(created).catch(() => {
+          setTasks((current) => current.filter((task) => task.id !== created.id))
+          notify('Could not save task. Changes reverted.', 'error')
+        })
       }
 
       if (draft.status === 'done' && previous?.status !== 'done') {
         promptForMilestone(milestoneId, title)
       }
     },
-    [tasks, promptForMilestone],
+    [tasks, promptForMilestone, notify],
   )
 
   const moveTask = useCallback(
     (taskId: string, next: TaskStatus) => {
-      const task = tasks.find((entry) => entry.id === taskId)
+      const previous = tasks.find((entry) => entry.id === taskId)
+      if (!previous || previous.status === next) return
 
-      setTasks((current) =>
-        current.map((entry) =>
-          entry.id === taskId
-            ? {
-                ...entry,
-                status: next,
-                completedAt: next === 'done' ? (entry.completedAt ?? today()) : null,
-              }
-            : entry,
-        ),
-      )
+      const updated: ProjectTask = {
+        ...previous,
+        status: next,
+        completedAt: next === 'done' ? (previous.completedAt ?? new Date().toISOString()) : null,
+      }
 
-      if (next === 'done' && task && task.status !== 'done') {
-        promptForMilestone(task.milestoneId, task.title)
+      setTasks((current) => current.map((entry) => (entry.id === taskId ? updated : entry)))
+
+      void projectsApi.tasks.update(updated).catch(() => {
+        setTasks((current) => current.map((entry) => (entry.id === taskId ? previous : entry)))
+        notify('Could not move task. Changes reverted.', 'error')
+      })
+
+      if (next === 'done') {
+        promptForMilestone(previous.milestoneId, previous.title)
       }
     },
-    [tasks, promptForMilestone],
+    [tasks, promptForMilestone, notify],
   )
 
-  const deleteTask = useCallback((taskId: string) => {
-    setTasks((current) => current.filter((task) => task.id !== taskId))
-  }, [])
+  const deleteTask = useCallback(
+    (taskId: string) => {
+      const previous = tasks.find((task) => task.id === taskId)
+      if (!previous) return
 
-  const toggleSubtask = useCallback((taskId: string, subtaskId: string) => {
-    setTasks((current) =>
-      current.map((task) =>
-        task.id === taskId
-          ? {
-              ...task,
-              subtasks: task.subtasks.map((subtask) =>
-                subtask.id === subtaskId ? { ...subtask, done: !subtask.done } : subtask,
-              ),
-            }
-          : task,
-      ),
-    )
-  }, [])
+      setTasks((current) => current.filter((task) => task.id !== taskId))
 
-  const addProject = useCallback((draft: ProjectDraft) => {
-    const name = draft.name.trim()
-    if (!name) return
+      void projectsApi.tasks.remove(taskId).catch(() => {
+        setTasks((current) =>
+          current.some((task) => task.id === taskId) ? current : [previous, ...current],
+        )
+        notify('Could not delete task. Changes reverted.', 'error')
+      })
+    },
+    [tasks, notify],
+  )
 
-    setProjects((current) => {
+  const toggleSubtask = useCallback(
+    (taskId: string, subtaskId: string) => {
+      const previous = tasks.find((task) => task.id === taskId)
+      if (!previous) return
+
+      const updated: ProjectTask = {
+        ...previous,
+        subtasks: previous.subtasks.map((subtask) =>
+          subtask.id === subtaskId ? { ...subtask, done: !subtask.done } : subtask,
+        ),
+      }
+
+      setTasks((current) => current.map((task) => (task.id === taskId ? updated : task)))
+
+      void projectsApi.tasks.update(updated).catch(() => {
+        setTasks((current) => current.map((task) => (task.id === taskId ? previous : task)))
+        notify('Could not update subtask. Changes reverted.', 'error')
+      })
+    },
+    [tasks, notify],
+  )
+
+  const addProject = useCallback(
+    (draft: ProjectDraft) => {
+      const name = draft.name.trim()
+      if (!name) return
+
       const slug =
         name
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/^-+|-+$/g, '') || `project-${Date.now().toString(36)}`
-      const taken = new Set(current.map((project) => project.id))
+      const taken = new Set(projects.map((project) => project.id))
       let id = slug
       let suffix = 2
       while (taken.has(id)) {
@@ -199,24 +248,53 @@ export function ProjectsProvider() {
       }
 
       const colors: Project['color'][] = ['accent', 'info', 'success', 'warning']
+      const created: Project = {
+        id,
+        name,
+        description: draft.description.trim() || 'No description yet.',
+        status: 'active',
+        color: colors[projects.length % colors.length],
+        dueDate: draft.dueDate,
+        createdAt: new Date().toISOString(),
+      }
 
-      return [
-        ...current,
-        {
-          id,
-          name,
-          description: draft.description.trim() || 'No description yet.',
-          status: 'active',
-          color: colors[current.length % colors.length],
-          dueDate: draft.dueDate,
-          createdAt: today(),
-        },
-      ]
-    })
-  }, [])
+      setProjects((current) => [...current, created])
+
+      void projectsApi.projects.add(created).catch(() => {
+        setProjects((current) => current.filter((project) => project.id !== created.id))
+        notify('Could not create project. Changes reverted.', 'error')
+      })
+    },
+    [projects, notify],
+  )
+
+  const deleteProject = useCallback(
+    (projectId: string) => {
+      const previousProject = projects.find((project) => project.id === projectId)
+      if (!previousProject) return
+      const previousTasks = tasks.filter((task) => task.projectId === projectId)
+
+      setProjects((current) => current.filter((project) => project.id !== projectId))
+      setTasks((current) => current.filter((task) => task.projectId !== projectId))
+
+      void projectsApi.projects.remove(projectId).catch(() => {
+        setProjects((current) =>
+          current.some((project) => project.id === projectId) ? current : [...current, previousProject],
+        )
+        setTasks((current) => {
+          const existing = new Set(current.map((task) => task.id))
+          const missing = previousTasks.filter((task) => !existing.has(task.id))
+          return missing.length > 0 ? [...missing, ...current] : current
+        })
+        notify('Could not delete project. Changes reverted.', 'error')
+      })
+    },
+    [projects, tasks, notify],
+  )
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!pathname.startsWith('/projects')) return
       if (event.key.toLowerCase() !== 'n') return
       if (event.metaKey || event.ctrlKey || event.altKey) return
 
@@ -237,7 +315,7 @@ export function ProjectsProvider() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [openComposer])
+  }, [openComposer, pathname])
 
   const value = useMemo(
     () => ({
@@ -252,6 +330,7 @@ export function ProjectsProvider() {
       deleteTask,
       toggleSubtask,
       addProject,
+      deleteProject,
       openComposer,
       closeComposer,
     }),
@@ -267,6 +346,7 @@ export function ProjectsProvider() {
       deleteTask,
       toggleSubtask,
       addProject,
+      deleteProject,
       openComposer,
       closeComposer,
     ],
@@ -278,7 +358,7 @@ export function ProjectsProvider() {
 
   return (
     <ProjectsContext.Provider value={value}>
-      <Outlet />
+      {children}
       <TaskComposer />
 
       {milestonePrompt ? (

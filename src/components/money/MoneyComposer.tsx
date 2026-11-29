@@ -21,6 +21,7 @@ import {
 import { formatMoney } from '../../lib/money/format'
 import { useComposer } from '../../store/composer-context'
 import { useMoney } from '../../store/money-context'
+import { useProjects } from '../../store/projects-context'
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
@@ -49,7 +50,8 @@ const emptyDraft = (date: string, direction: MoneyDirection, kind?: MoneyKind): 
 })
 
 export function MoneyComposer() {
-  const { composer, entries, projects, closeComposer, addEntry, updateEntry } = useMoney()
+  const { composer, entries, closeComposer, addEntry, updateEntry } = useMoney()
+  const { projects } = useProjects()
   const { notify } = useComposer()
 
   const editing = composer.entryId ? entries.find((entry) => entry.id === composer.entryId) ?? null : null

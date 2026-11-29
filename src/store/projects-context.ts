@@ -32,6 +32,7 @@ export interface ProjectsContextValue {
   deleteTask: (taskId: string) => void
   toggleSubtask: (taskId: string, subtaskId: string) => void
   addProject: (draft: ProjectDraft) => void
+  deleteProject: (projectId: string) => void
   openComposer: (options?: {
     taskId?: string
     projectId?: string

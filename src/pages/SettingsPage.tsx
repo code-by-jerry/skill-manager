@@ -1,8 +1,10 @@
-import { Target, UserRound } from 'lucide-react'
-import { useState } from 'react'
+import { Cloud, Target, UserRound } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { ThemeToggle } from '../components/layout/ThemeToggle'
+import { Badge } from '../components/ui/badge'
 import { Card, CardHeader } from '../components/ui/card'
 import type { UserProfile, UserSettings } from '../data/types'
+import { useAuth } from '../store/auth-context'
 import { useComposer } from '../store/composer-context'
 import { useStudy } from '../store/study-context'
 import { useTheme } from '../store/theme-context'
@@ -200,6 +202,22 @@ function SettingsContent({
 
 export function SettingsPage() {
   const { status, dashboard, reload } = useStudy()
+  const { user } = useAuth()
+  const [online, setOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  )
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true)
+    const onOffline = () => setOnline(false)
+
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [])
 
   if (!dashboard) {
     if (status === 'error') {
@@ -254,14 +272,30 @@ export function SettingsPage() {
         <SettingsContent profile={dashboard.profile} settings={dashboard.settings} />
       </div>
 
+      <Card className="mt-4">
+        <CardHeader
+          title="Cloud sync"
+          description="Money and Projects sync with Cloud Firestore via your Google account."
+          action={
+            <Badge tone={online ? 'success' : 'warning'}>
+              {online ? 'Online' : 'Offline'}
+            </Badge>
+          }
+        />
+        <div className="flex items-center gap-2.5 px-5 pb-5 pt-3 text-[12px] text-ink-soft">
+          <Cloud className="size-3.5 shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
+          <span className="truncate">
+            Signed in as <span className="font-medium text-ink">{user?.email ?? 'Unknown'}</span>
+          </span>
+        </div>
+      </Card>
+
       <div className="mt-4 flex items-start gap-2.5 rounded-card border border-line bg-surface px-4 py-3 text-[11.5px] leading-relaxed text-muted shadow-card">
         <Target className="mt-px size-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
         <p>
-          Everything is saved in this browser — study items in{' '}
-          <code className="rounded bg-soft px-1 py-px text-[10.5px]">loop-study-v1</code>, money in{' '}
-          <code className="rounded bg-soft px-1 py-px text-[10.5px]">loop-money-v1</code>, projects
-          in <code className="rounded bg-soft px-1 py-px text-[10.5px]">loop-projects-v1</code>.
-          There is no account and no server.
+          Study items are still saved in this browser under{' '}
+          <code className="rounded bg-soft px-1 py-px text-[10.5px]">loop-study-v1</code> until Part 2;
+          Money and Projects sync to Firestore under your account.
         </p>
       </div>
 

@@ -12,6 +12,7 @@ import { formatMoney } from '../../lib/money/format'
 import { entryLabel, methodMeta, methods } from '../../lib/money/meta'
 import { useComposer } from '../../store/composer-context'
 import { useMoney } from '../../store/money-context'
+import { useProjects } from '../../store/projects-context'
 
 type Period = 'this-month' | 'last-month' | 'last-30' | 'all'
 
@@ -42,7 +43,8 @@ function rangeFor(period: Period): { from: string; to: string } | null {
 }
 
 export function MoneyTransactionsPage() {
-  const { status, entries, projects, reload, openComposer, deleteEntry } = useMoney()
+  const { status, entries, reload, openComposer, deleteEntry } = useMoney()
+  const { projects } = useProjects()
   const { notify } = useComposer()
   const [query, setQuery] = useState('')
   const [direction, setDirection] = useState('all')

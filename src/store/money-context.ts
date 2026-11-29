@@ -1,6 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { MoneyEntry, MoneyEntryDraft, MoneyDirection, MoneyKind } from '../data/money/types'
-import type { Project } from '../data/projects/types'
+import type { MoneyDirection, MoneyEntry, MoneyEntryDraft, MoneyKind } from '../data/money/types'
 
 export type MoneyStatus = 'loading' | 'ready' | 'error'
 
@@ -22,8 +21,10 @@ export interface MoneyComposerState {
 export interface MoneyContextValue {
   status: MoneyStatus
   entries: MoneyEntry[]
-  /** Read-only project list, so entries can be linked to a project. */
-  projects: Project[]
+  loadingOlder: boolean
+  hasOlderEntries: boolean
+  olderError: string | null
+  loadOlderEntries: () => Promise<void>
   reload: () => void
   addEntry: (draft: MoneyEntryDraft) => void
   updateEntry: (entryId: string, draft: MoneyEntryDraft) => void
