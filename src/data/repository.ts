@@ -24,6 +24,7 @@ import type {
   Skill,
   SkillRecord,
   StudyGoal,
+  UserProfile,
   UserSettings,
 } from './types'
 
@@ -37,6 +38,7 @@ export interface StudyState {
   milestones: Milestone[]
   goals: StudyGoal[]
   focus: FocusTask[]
+  profile: UserProfile
   settings: UserSettings
 }
 
@@ -62,6 +64,7 @@ function seedState(): StudyState {
     milestones: seedMilestones,
     goals: seedGoals,
     focus: focusTasks,
+    profile,
     settings: seedSettings,
   })
 }
@@ -85,11 +88,12 @@ function read(): StudyState | null {
 
     const seeded = seedState()
     return {
-      items: candidate.items,
+      items: candidate.items.map((item) => ({ ...item, freeResource: item.freeResource ?? false })),
       skills: candidate.skills,
       milestones: candidate.milestones,
       goals: Array.isArray(candidate.goals) ? candidate.goals : [],
       focus: Array.isArray(candidate.focus) ? candidate.focus : seeded.focus,
+      profile: candidate.profile ?? seeded.profile,
       settings: candidate.settings ?? seeded.settings,
     }
   } catch {
@@ -236,7 +240,7 @@ export function buildDashboard(state: StudyState): DashboardData {
   const completedThisWeek = countCompletedBetween(state.items, weekStart, nextWeekStart)
 
   return {
-    profile,
+    profile: state.profile,
     settings: { ...state.settings },
     focus: state.focus,
     stats: {

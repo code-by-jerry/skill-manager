@@ -1,6 +1,6 @@
 # Loop — Project Status
 
-_Last updated: 2026-11-29 (Phase 1 complete)_
+_Last updated: 2026-11-29 (Phase 2 complete)_
 
 Loop is a personal daily workspace: **Study** (learning), **Money** (account book) and
 **Projects** (projects → tasks → subtasks), one shell and one module switcher.
@@ -14,71 +14,92 @@ Loop is a personal daily workspace: **Study** (learning), **Money** (account boo
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Make Study real (persistence, derived skills, skill/milestone CRUD, goals) | ✅ Done |
-| 2 | Resource saving + Study screens (Bookmarks, Archive, Activity, Settings) | ⬜ Not started |
+| 2 | Resource saving + Study screens (Bookmarks, Archive, Activity, Settings) | ✅ Done |
 | 3 | Cross-module links (money ↔ projects, project ↔ milestones, Home dashboard) | ⬜ Not started |
 | 4 | Money depth (loans, recurring, time field, reports wording) | ⬜ Not started |
 | 5 | Projects depth + polish (CRUD, backup/restore, boundaries, tests, responsive) | ⬜ Not started |
 
-## Phase 1 — what was done
+## Phase 1 — Study foundations
 
-### Persistence
-- Study now persists under `loop-study-v1`, using the same lazy-seed pattern as Money:
-  `studyApi.getState()` reads the store, seeds on first run, writes the seed back, and
-  keeps the 420 ms simulated latency. Every edit is written back by the provider.
-- Stored snapshot (`StudyState`): `items`, `skills` (identity fields only), `milestones`,
-  `goals`, `focus`, `settings`. Corrupt or partial stores fall back to a fresh seed.
-- `activity` (the seeded event timeline) is still generated from mock data and is not
-  persisted yet — it becomes real in Phase 2.
+- Study persists under `loop-study-v1` (lazy seed, 420 ms simulated latency). Snapshot:
+  `items`, `skills` (identity only), `milestones`, `goals`, `focus`, `profile`, `settings`.
+  Every edit is written back immediately; corrupt stores reseed.
+- `deriveSkill()` computes `hoursInvested`, `itemsCompleted` and `progress` (milestones 60% +
+  finished items 40%, or whichever exists) from live data; `buildDashboard()` recomputes on
+  every change.
+- Skill edit/delete (confirmed), milestone add/edit/delete/tick, and role-level goals
+  ("Full-stack Developer", "Design-literate engineer") with a dashboard Goals card showing
+  overall progress and milestone completion.
 
-### Derived skill numbers
-- `deriveSkill()` in `src/lib/skills.ts` replaces the hand-written mock values:
-  - `hoursInvested` = sum of `timeSpentMinutes` of linked, non-archived items / 60 (1 dp).
-  - `itemsCompleted` = linked items with status `completed`.
-  - `progress` = milestones 60% + finished items 40% when both exist; otherwise the one
-    available source. Clamped to 0–100.
-- `buildDashboard()` recomputes skills, goals and stats from the snapshot on every change,
-  so ticking a milestone or finishing an item moves the skill card, ring, snapshot and
-  goals immediately.
+## Phase 2 — what was done
 
-### Skill, milestone and goal editing
-- Skill detail page: header menu → **Edit skill** (same dialog as "Add skill", now
-  `SkillDialog`) and **Delete skill** (confirmation). Deleting removes the skill, its
-  milestones and its membership in goals.
-- Milestones: **Add milestone** in the card header, per-row menu → edit / delete (with
-  confirmation), tick to complete.
-- Goals: new `StudyGoal` entity (title, description, target date, grouped skills) seeded
-  with "Full-stack Developer" and "Design-literate engineer". Dashboard **Goals** card
-  shows each goal's overall progress (average of member skills) plus a milestone
-  completion bar, edit and delete (with confirmation).
+### Quick resource saving
+- `src/lib/source.ts` reads a pasted link's hostname and maps it to **youtube**,
+  **instagram**, **course**, **article** or **other** (known hosts only — nothing is
+  fetched). The item drawer pre-selects the matching item type (video / course / article)
+  and shows what it detected; "other" keeps the current type and shows the domain.
+- New optional `freeResource` flag on every learning item, editable in the drawer, shown as
+  a "Free" badge on bookmarks. Seeded free resources: CS50P, SQLBolt, BBC 6 Minute English,
+  Big-O Cheat Sheet.
 
-## Phase 1 — verification
+### Bookmarks (`/bookmarks`)
+- Real screen: saved items sorted by save date, search across title/notes/note/skill, domain
+  link, bookmark note, type + Free badges, saved date.
+- Per-card menu: edit, open link, move to Up next, archive, remove bookmark.
 
-- `npm run build` — passes (2,246 modules; 516.8 kB JS / 140.3 kB gzip; 50.1 kB CSS).
-- `npm run lint` — 0 errors, 24 warnings (all pre-existing categories: render-time `Date`
-  reads, `set-state-in-effect` in the three providers, static icons; none suppressed).
-- Not exercised in a browser this phase: the dialogs, delete confirmations, and a full
-  reload round-trip of `loop-study-v1`.
+### Archive (`/archive`)
+- Archived items with skill, type, logged time and when they were shelved; search.
+- Restore to Up next, or delete permanently behind a confirmation dialog.
+- `deleteItem` also drops the item from dashboard focus tasks.
+
+### Activity (`/activity`)
+- Weekly review card: sessions, hours, completed, active days (x/7), comparison with last
+  week, best day — plus the existing hand-built weekly hours chart.
+- Timeline grouped by day, newest first: time, event type, item title, minutes logged.
+- Removed items appear as "Removed item" so history stays readable.
+
+### Settings (`/settings`)
+- Appearance card with the same `ThemeToggle` used in the sidebar (theme stays in
+  `loop-theme`).
+- Weekly study goal (1–40 h, 0.5 step) saved into the study snapshot; it drives the dashboard
+  percentage and the chart goal line.
+- Profile (name, role line, email) saved into the snapshot; first name and initials are
+  derived, and the sidebar/dashboard greeting update immediately.
+- Note listing the three browser storage keys.
+
+### Also
+- `ComingSoonPage` and the old `AddSkillDialog` are gone — no placeholder routes remain in
+  Study.
+
+## Verification
+
+- `npm run build` — passes (2,250 modules; 543.2 kB JS / 145.1 kB gzip; 51.1 kB CSS).
+- `npm run lint` — 0 errors, warnings only from pre-existing categories (render-time `Date`
+  reads in Money, `set-state-in-effect` in the three providers, static icon selection);
+  none suppressed and no new categories.
+- Not exercised in a browser this phase: the new screens, the drawer's URL detection and
+  free flag, archive delete/restore, settings saves, and a reload round-trip.
 
 ## Known issues / decisions to keep
 
-1. Study deletions are cascading by design: deleting a skill deletes its milestones and
-   drops it from goals. Linked learning items are **not** deleted; they stay in My
-   Learning and show as "General" until reassigned.
-2. `hoursInvested` only counts time recorded on the linked items — older session history
-   in the seeded activity timeline is not included. Expect smaller numbers than before.
-3. Goal progress is the average of member skill progress; it is not weighted by hours.
-4. No schema migration: if `StudyState` changes shape, bump/clear `loop-study-v1`.
-5. `buildDashboard` reads `new Date()` when it runs; "today" boundaries do not refresh at
-   midnight without a reload.
-6. No error boundary, no route-level code splitting (single 517 kB bundle), no focus trap
-   in dialogs yet.
-7. Drag & drop is mouse-only; every board card also has a menu fallback.
-8. Study's four remaining screens (Bookmarks, Archive, Activity, Settings) are still
-   `ComingSoonPage` placeholders.
-9. No automated tests; `src/lib/money/aggregate.ts` tests land in Phase 5.
+1. Activity events are still seeded mock data and are **not** persisted or generated by live
+   actions yet — the timeline does not grow when you complete an item.
+2. Source detection is hostname matching only; it never fetches or scrapes a page. Unknown
+   hosts are labelled "other" and leave the item type untouched.
+3. Deleting an archived item leaves its old activity events behind (shown as "Removed item").
+4. Bookmark notes can only be set from seeded data — the drawer has no note field yet.
+5. Deleting a skill deletes its milestones and goal membership; its items stay in My
+   Learning as "General".
+6. `hoursInvested` only counts time recorded on linked items; seeded history is excluded.
+7. No schema migration: changing `StudyState` requires clearing/bumping `loop-study-v1`.
+8. No error boundary, no route-level code splitting (single 543 kB bundle), no focus trap in
+   dialogs.
+9. Drag & drop is mouse-only; every board card has a menu fallback.
+10. No automated tests yet; money aggregation tests land in Phase 5.
 
-## Next (Phase 2)
+## Next (Phase 3)
 
-Resource saving from pasted URLs in the item drawer, optional free-resource flag, and the
-four Study screens (Bookmarks, Archive with restore/delete, Activity timeline + weekly
-review, Settings with theme/weekly goal/profile).
+Optional `projectId` on money entries with a project picker and Transactions filter; project
+card spend and a board "Money" panel; optional `milestoneId` on tasks with a
+"create task from milestone" action and completion prompt; and a combined Home dashboard at
+`/` with the Study dashboard moving to `/study`.

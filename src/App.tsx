@@ -1,9 +1,11 @@
-import { Archive, Bookmark, History, Settings } from 'lucide-react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
-import { ComingSoonPage } from './pages/ComingSoonPage'
+import { ActivityPage } from './pages/ActivityPage'
+import { ArchivePage } from './pages/ArchivePage'
+import { BookmarksPage } from './pages/BookmarksPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { MyLearningPage } from './pages/MyLearningPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { SkillDetailPage } from './pages/SkillDetailPage'
 import { SkillsPage } from './pages/SkillsPage'
 import { MoneyDailyPage } from './pages/money/MoneyDailyPage'
@@ -33,66 +35,10 @@ export default function App() {
                 <Route path="learning" element={<MyLearningPage />} />
                 <Route path="skills" element={<SkillsPage />} />
                 <Route path="skills/:id" element={<SkillDetailPage />} />
-                <Route
-                  path="bookmarks"
-                  element={
-                    <ComingSoonPage
-                      title="Bookmarks"
-                      description="The good stuff you saved, ready when you have fifteen spare minutes."
-                      icon={Bookmark}
-                      points={[
-                        'Grid and list views with tag filters',
-                        'Quick actions: open, move to Up Next, archive, remove',
-                        'Your own note beside every saved resource',
-                      ]}
-                    />
-                  }
-                />
-                <Route
-                  path="archive"
-                  element={
-                    <ComingSoonPage
-                      title="Archive"
-                      description="A quiet shelf for everything you paused, with an easy way back."
-                      icon={Archive}
-                      points={[
-                        'Archived items with the date they were shelved',
-                        'Restore or delete permanently, with confirmation',
-                        'Search across older material',
-                      ]}
-                    />
-                  }
-                />
-                <Route
-                  path="activity"
-                  element={
-                    <ComingSoonPage
-                      title="Activity"
-                      description="Your learning history, grouped by day — plus a monthly view of how consistent you've been."
-                      icon={History}
-                      points={[
-                        'Day-grouped timeline of sessions and completions',
-                        'Calendar month view with study intensity',
-                        'A weekly review card that sums it up',
-                      ]}
-                    />
-                  }
-                />
-                <Route
-                  path="settings"
-                  element={
-                    <ComingSoonPage
-                      title="Settings"
-                      description="Appearance, daily and weekly goals, and export — the small levers that keep the habit easy."
-                      icon={Settings}
-                      points={[
-                        'Theme toggle, mirrored from the sidebar',
-                        'Daily study goal and weekly goal',
-                        'Profile and data export placeholders',
-                      ]}
-                    />
-                  }
-                />
+                <Route path="bookmarks" element={<BookmarksPage />} />
+                <Route path="archive" element={<ArchivePage />} />
+                <Route path="activity" element={<ActivityPage />} />
+                <Route path="settings" element={<SettingsPage />} />
 
                 <Route path="money" element={<MoneyProvider />}>
                   <Route index element={<MoneyOverviewPage />} />

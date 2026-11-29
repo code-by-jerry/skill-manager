@@ -33,6 +33,8 @@ export interface LearningItem {
   bookmarked: boolean
   bookmarkedAt: string | null
   bookmarkNote?: string
+  /** No paywall — a link you could hand to anyone. */
+  freeResource: boolean
 }
 
 export interface LearningItemDraft {
@@ -45,6 +47,7 @@ export interface LearningItemDraft {
   dueDate: string | null
   sourceUrl: string
   notes: string
+  freeResource: boolean
 }
 
 /** The part of a skill the user owns — everything else is derived from items. */

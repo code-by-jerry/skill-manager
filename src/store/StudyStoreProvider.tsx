@@ -8,6 +8,8 @@ import type {
   MilestoneDraft,
   SkillDraft,
   StudyGoalDraft,
+  UserProfile,
+  UserSettings,
 } from '../data/types'
 import { toISODate } from '../lib/date'
 import { StudyContext, type LoadStatus } from './study-context'
@@ -23,6 +25,12 @@ function slugify(value: string, fallback: string) {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || fallback
   )
+}
+
+function initialsFor(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '·'
+  return `${parts[0][0]}${parts[1]?.[0] ?? ''}`.toUpperCase()
 }
 
 function uniqueId(base: string, taken: Set<string>) {
@@ -295,6 +303,47 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
     [mutate],
   )
 
+  const deleteItem = useCallback(
+    (itemId: string) => {
+      mutate((current) => ({
+        ...current,
+        items: current.items.filter((item) => item.id !== itemId),
+        focus: current.focus.filter((task) => task.itemId !== itemId),
+      }))
+    },
+    [mutate],
+  )
+
+  const updateSettings = useCallback(
+    (settings: Partial<UserSettings>) => {
+      mutate((current) => ({
+        ...current,
+        settings: { ...current.settings, ...settings },
+      }))
+    },
+    [mutate],
+  )
+
+  const updateProfile = useCallback(
+    (profile: Partial<UserProfile>) => {
+      mutate((current) => {
+        const name = (profile.name ?? current.profile.name).trim() || current.profile.name
+
+        return {
+          ...current,
+          profile: {
+            ...current.profile,
+            ...profile,
+            name,
+            firstName: name.split(/\s+/)[0] ?? name,
+            initials: initialsFor(name),
+          },
+        }
+      })
+    },
+    [mutate],
+  )
+
   const saveGoal = useCallback(
     (draft: StudyGoalDraft, goalId?: string) => {
       const title = draft.title.trim()
@@ -356,6 +405,9 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
       deleteSkill,
       saveMilestone,
       deleteMilestone,
+      deleteItem,
+      updateSettings,
+      updateProfile,
       saveGoal,
       deleteGoal,
     }),
@@ -376,6 +428,9 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
       deleteSkill,
       saveMilestone,
       deleteMilestone,
+      deleteItem,
+      updateSettings,
+      updateProfile,
       saveGoal,
       deleteGoal,
     ],

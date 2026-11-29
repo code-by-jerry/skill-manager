@@ -9,6 +9,8 @@ import type {
   MilestoneDraft,
   SkillDraft,
   StudyGoalDraft,
+  UserProfile,
+  UserSettings,
   WorkspaceCounts,
 } from '../data/types'
 
@@ -37,6 +39,10 @@ export interface StudyContextValue {
   deleteSkill: (skillId: string) => void
   saveMilestone: (skillId: string, draft: MilestoneDraft, milestoneId?: string) => void
   deleteMilestone: (milestoneId: string) => void
+  /** Removes an item for good (archive uses `archiveItem` instead). */
+  deleteItem: (itemId: string) => void
+  updateSettings: (settings: Partial<UserSettings>) => void
+  updateProfile: (profile: Partial<UserProfile>) => void
   /** Create a role-level goal, or update the existing one. */
   saveGoal: (draft: StudyGoalDraft, goalId?: string) => void
   deleteGoal: (goalId: string) => void

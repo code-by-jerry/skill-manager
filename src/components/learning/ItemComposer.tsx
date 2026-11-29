@@ -1,10 +1,12 @@
-import { ChevronDown, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronDown, Link2, SlidersHorizontal, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { ItemStatus, LearningItemDraft, Priority } from '../../data/types'
 import { cn } from '../../lib/cn'
 import { itemTypeMeta, statusMeta } from '../../lib/item-meta'
+import { detectSource, type DetectedSource } from '../../lib/source'
 import { useComposer } from '../../store/composer-context'
 import { useStudy } from '../../store/study-context'
+import { Checkbox } from '../ui/checkbox'
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
@@ -46,8 +48,10 @@ export function ItemComposer() {
     dueDate: null,
     sourceUrl: '',
     notes: '',
+    freeResource: false,
   })
   const [expanded, setExpanded] = useState(false)
+  const [detected, setDetected] = useState<DetectedSource | null>(null)
   const [error, setError] = useState('')
   const titleRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -73,7 +77,9 @@ export function ItemComposer() {
         dueDate: item?.dueDate ?? null,
         sourceUrl: item?.sourceUrl ?? '',
         notes: item?.notes ?? '',
+        freeResource: item?.freeResource ?? false,
       })
+      setDetected(detectSource(item?.sourceUrl ?? ''))
       setExpanded(true)
     } else {
       setDraft({
@@ -86,7 +92,9 @@ export function ItemComposer() {
         dueDate: null,
         sourceUrl: '',
         notes: '',
+        freeResource: false,
       })
+      setDetected(null)
       setExpanded(false)
     }
 
@@ -127,7 +135,9 @@ export function ItemComposer() {
   if (!isOpen) return null
 
   const skillName = skills.find((skill) => skill.id === draft.skillId)?.name ?? 'No skill'
-  const summary = `${itemTypeMeta[draft.type].label} · ${skillName} · ${draft.priority} priority`
+  const summary = `${itemTypeMeta[draft.type].label} · ${skillName} · ${draft.priority} priority${
+    draft.freeResource ? ' · free' : ''
+  }`
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -329,11 +339,46 @@ export function ItemComposer() {
                     id="item-source"
                     type="url"
                     value={draft.sourceUrl}
-                    onChange={(event) => patch({ sourceUrl: event.target.value })}
-                    placeholder="https://"
+                    onChange={(event) => {
+                      const value = event.target.value
+                      const found = detectSource(value)
+                      setDetected(found)
+                      patch(found?.type ? { sourceUrl: value, type: found.type } : { sourceUrl: value })
+                    }}
+                    placeholder="Paste a link — the type picks itself"
                     className={fieldClass}
                   />
                 </Field>
+
+                {detected ? (
+                  <p className="flex items-start gap-1.5 text-[10.5px] leading-relaxed text-muted">
+                    <Link2
+                      className="mt-px size-3 shrink-0"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Detected {detected.label}
+                      {detected.type
+                        ? ` — type set to ${itemTypeMeta[detected.type].label}. Change it above if that's wrong.`
+                        : '. Pick the type that fits.'}
+                    </span>
+                  </p>
+                ) : null}
+
+                <div className="flex items-start gap-2.5 rounded-xl border border-line bg-canvas/40 px-3 py-2.5">
+                  <Checkbox
+                    checked={draft.freeResource}
+                    onChange={() => patch({ freeResource: !draft.freeResource })}
+                    label="Free resource"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-medium text-ink">Free resource</p>
+                    <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted">
+                      No paywall or subscription — open it any time.
+                    </p>
+                  </div>
+                </div>
 
                 <Field label="Notes" htmlFor="item-notes">
                   <textarea
