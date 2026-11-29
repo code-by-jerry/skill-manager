@@ -1,43 +1,29 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { buildDashboard, studyApi, type StudyState } from '../data/repository'
+import { buildDashboard, defaultStudySettings, studyApi } from '../data/repository'
 import type {
   ActivityEvent,
   ActivityType,
+  FocusTask,
   ItemStatus,
   LearningItem,
   LearningItemDraft,
+  Milestone,
   MilestoneDraft,
   SkillDraft,
+  SkillRecord,
+  StudyGoal,
   StudyGoalDraft,
   UserProfile,
   UserSettings,
 } from '../data/types'
 import { toISODate } from '../lib/date'
+import { useAuth } from './auth-context'
 import { StudyContext, type LoadStatus } from './study-context'
+import { useToast } from './toast-context'
 
 const emptyCounts = { learning: 0, bookmarks: 0, archived: 0 }
-const EMPTY_ACTIVITY: ActivityEvent[] = []
 
 const today = () => toISODate(new Date())
-
-function recordActivity(
-  events: ActivityEvent[],
-  type: ActivityType,
-  itemId: string,
-  minutes = 0,
-): ActivityEvent[] {
-  const now = new Date()
-  const pad = (value: number) => String(value).padStart(2, '0')
-  const event: ActivityEvent = {
-    id: `ev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    date: toISODate(now),
-    at: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
-    type,
-    itemId,
-    minutes: Math.max(0, Math.round(minutes)),
-  }
-  return [event, ...events]
-}
 
 function slugify(value: string, fallback: string) {
   return (
@@ -64,139 +50,284 @@ function uniqueId(base: string, taken: Set<string>) {
   return id
 }
 
+function createActivityEvent(
+  type: ActivityType,
+  itemId: string,
+  minutes = 0,
+): ActivityEvent {
+  const now = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return {
+    id: `ev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    date: toISODate(now),
+    at: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    type,
+    itemId,
+    minutes: Math.max(0, Math.round(minutes)),
+  }
+}
+
 export function StudyStoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<StudyState | null>(null)
-  const [status, setStatus] = useState<LoadStatus>('loading')
+  const { user } = useAuth()
+  const { notify } = useToast()
 
-  const load = useCallback(async () => {
-    try {
-      const loaded = await studyApi.getState()
-      setState(loaded)
-      setStatus('ready')
-    } catch {
-      setStatus('error')
+  const [items, setItems] = useState<LearningItem[]>([])
+  const [skills, setSkills] = useState<SkillRecord[]>([])
+  const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [goals, setGoals] = useState<StudyGoal[]>([])
+  const [focus, setFocus] = useState<FocusTask[]>([])
+  const [activityEvents, setActivityEvents] = useState<ActivityEvent[]>([])
+  const [settings, setSettings] = useState<UserSettings>(defaultStudySettings)
+
+  const [itemsStatus, setItemsStatus] = useState<LoadStatus>('loading')
+  const [skillsStatus, setSkillsStatus] = useState<LoadStatus>('loading')
+  const [milestonesStatus, setMilestonesStatus] = useState<LoadStatus>('loading')
+  const [goalsStatus, setGoalsStatus] = useState<LoadStatus>('loading')
+  const [focusStatus, setFocusStatus] = useState<LoadStatus>('loading')
+  const [activityStatus, setActivityStatus] = useState<LoadStatus>('loading')
+  const [settingsStatus, setSettingsStatus] = useState<LoadStatus>('loading')
+  const [retryKey, setRetryKey] = useState(0)
+
+  const uid = user?.uid ?? null
+
+  useEffect(() => {
+    if (!uid) return
+
+    const unsubscribers = [
+      studyApi.items.subscribe(
+        (loaded) => {
+          setItems(loaded)
+          setItemsStatus('ready')
+        },
+        () => setItemsStatus('error'),
+      ),
+      studyApi.skills.subscribe(
+        (loaded) => {
+          setSkills(loaded)
+          setSkillsStatus('ready')
+        },
+        () => setSkillsStatus('error'),
+      ),
+      studyApi.milestones.subscribe(
+        (loaded) => {
+          setMilestones(loaded)
+          setMilestonesStatus('ready')
+        },
+        () => setMilestonesStatus('error'),
+      ),
+      studyApi.goals.subscribe(
+        (loaded) => {
+          setGoals(loaded)
+          setGoalsStatus('ready')
+        },
+        () => setGoalsStatus('error'),
+      ),
+      studyApi.focus.subscribe(
+        (loaded) => {
+          setFocus(loaded)
+          setFocusStatus('ready')
+        },
+        () => setFocusStatus('error'),
+      ),
+      studyApi.activity.subscribe(
+        (loaded) => {
+          setActivityEvents(loaded)
+          setActivityStatus('ready')
+        },
+        () => setActivityStatus('error'),
+      ),
+      studyApi.settings.subscribe(
+        (loaded) => {
+          setSettings(loaded)
+          setSettingsStatus('ready')
+        },
+        () => setSettingsStatus('error'),
+      ),
+    ]
+
+    return () => {
+      unsubscribers.forEach((unsubscribe) => unsubscribe())
     }
-  }, [])
+  }, [uid, retryKey])
 
-  useEffect(() => {
-    void load()
-  }, [load])
+  const statuses = [
+    itemsStatus,
+    skillsStatus,
+    milestonesStatus,
+    goalsStatus,
+    focusStatus,
+    activityStatus,
+    settingsStatus,
+  ]
 
-  // Every edit is written straight back to the browser store.
-  useEffect(() => {
-    if (status !== 'ready' || !state) return
-    void studyApi.saveState(state)
-  }, [state, status])
+  const status: LoadStatus = statuses.includes('error')
+    ? 'error'
+    : statuses.includes('loading')
+      ? 'loading'
+      : 'ready'
 
   const reload = useCallback(() => {
-    setStatus('loading')
-    void load()
-  }, [load])
-
-  const dashboard = useMemo(() => (state ? buildDashboard(state) : null), [state])
-
-  const mutate = useCallback((updater: (current: StudyState) => StudyState) => {
-    setState((current) => (current ? updater(current) : current))
+    setItemsStatus('loading')
+    setSkillsStatus('loading')
+    setMilestonesStatus('loading')
+    setGoalsStatus('loading')
+    setFocusStatus('loading')
+    setActivityStatus('loading')
+    setSettingsStatus('loading')
+    setRetryKey((current) => current + 1)
   }, [])
+
+  const profile = useMemo<UserProfile>(() => {
+    const rawName = user?.displayName?.trim() || user?.email?.split('@')[0] || 'there'
+    const firstName = rawName.split(/\s+/)[0] || rawName
+    return {
+      name: rawName,
+      firstName,
+      role: settings.role ?? '',
+      initials: initialsFor(rawName),
+      email: user?.email ?? '',
+    }
+  }, [user, settings.role])
+
+  const dashboard = useMemo(
+    () =>
+      status === 'ready'
+        ? buildDashboard({
+            items,
+            skills,
+            milestones,
+            goals,
+            focus,
+            activityEvents,
+            profile,
+            settings,
+          })
+        : null,
+    [status, items, skills, milestones, goals, focus, activityEvents, profile, settings],
+  )
 
   const toggleFocusTask = useCallback(
     (taskId: string) => {
-      mutate((current) => {
-        const target = current.focus.find((task) => task.id === taskId)
-        if (!target) return current
-        const nextDone = !target.done
+      const previousTask = focus.find((task) => task.id === taskId)
+      if (!previousTask) return
 
-        return {
-          ...current,
-          focus: current.focus.map((task) =>
-            task.id === taskId ? { ...task, done: nextDone } : task,
-          ),
-          items:
-            nextDone && target.estimatedMinutes > 0
-              ? current.items.map((item) =>
-                  item.id === target.itemId
-                    ? { ...item, timeSpentMinutes: item.timeSpentMinutes + target.estimatedMinutes }
-                    : item,
-                )
-              : current.items,
-          activityEvents: nextDone
-            ? recordActivity(
-                current.activityEvents,
-                'studied',
-                target.itemId,
-                target.estimatedMinutes,
-              )
-            : current.activityEvents,
+      const nextDone = !previousTask.done
+      const updatedTask: FocusTask = { ...previousTask, done: nextDone }
+      const previousItem =
+        nextDone && previousTask.estimatedMinutes > 0
+          ? items.find((item) => item.id === previousTask.itemId)
+          : undefined
+      const updatedItem = previousItem
+        ? {
+            ...previousItem,
+            timeSpentMinutes: previousItem.timeSpentMinutes + previousTask.estimatedMinutes,
+          }
+        : undefined
+      const event = nextDone
+        ? createActivityEvent('studied', previousTask.itemId, previousTask.estimatedMinutes)
+        : null
+
+      setFocus((current) => current.map((task) => (task.id === taskId ? updatedTask : task)))
+      if (updatedItem) {
+        setItems((current) =>
+          current.map((item) => (item.id === updatedItem.id ? updatedItem : item)),
+        )
+      }
+      if (event) {
+        setActivityEvents((current) => [event, ...current])
+      }
+
+      const writes: Array<Promise<void>> = [studyApi.focus.update(updatedTask)]
+      if (updatedItem) writes.push(studyApi.items.update(updatedItem))
+      if (event) writes.push(studyApi.activity.add(event))
+
+      void Promise.all(writes).catch(() => {
+        setFocus((current) => current.map((task) => (task.id === taskId ? previousTask : task)))
+        if (previousItem) {
+          setItems((current) =>
+            current.map((item) => (item.id === previousItem.id ? previousItem : item)),
+          )
         }
+        if (event) {
+          setActivityEvents((current) => current.filter((entry) => entry.id !== event.id))
+        }
+        notify('Could not update focus task. Changes reverted.', 'error')
       })
     },
-    [mutate],
+    [focus, items, notify],
   )
 
   const moveItem = useCallback(
     (itemId: string, next: ItemStatus) => {
-      mutate((current) => {
-        const target = current.items.find((item) => item.id === itemId)
-        if (!target || target.status === next) return current
+      const previous = items.find((item) => item.id === itemId)
+      if (!previous || previous.status === next) return
 
-        const addedMinutes =
-          next === 'completed'
-            ? Math.max(target.estimatedMinutes - target.timeSpentMinutes, 0)
-            : 0
+      const addedMinutes =
+        next === 'completed'
+          ? Math.max(previous.estimatedMinutes - previous.timeSpentMinutes, 0)
+          : 0
 
-        let activityEvents = current.activityEvents
-        if (next === 'in-progress') {
-          activityEvents = recordActivity(activityEvents, 'started', itemId, 0)
-        } else if (next === 'completed') {
-          activityEvents = recordActivity(activityEvents, 'completed', itemId, addedMinutes)
+      const updated: LearningItem = {
+        ...previous,
+        status: next,
+        progress: next === 'completed' ? 100 : previous.progress,
+        timeSpentMinutes: previous.timeSpentMinutes + addedMinutes,
+        completedAt: next === 'completed' ? (previous.completedAt ?? today()) : null,
+        archivedAt: next === 'archived' ? today() : null,
+      }
+
+      const event =
+        next === 'in-progress'
+          ? createActivityEvent('started', itemId, 0)
+          : next === 'completed'
+            ? createActivityEvent('completed', itemId, addedMinutes)
+            : null
+
+      setItems((current) => current.map((item) => (item.id === itemId ? updated : item)))
+      if (event) setActivityEvents((current) => [event, ...current])
+
+      const writes: Array<Promise<void>> = [studyApi.items.update(updated)]
+      if (event) writes.push(studyApi.activity.add(event))
+
+      void Promise.all(writes).catch(() => {
+        setItems((current) => current.map((item) => (item.id === itemId ? previous : item)))
+        if (event) {
+          setActivityEvents((current) => current.filter((entry) => entry.id !== event.id))
         }
-
-        return {
-          ...current,
-          items: current.items.map((item) =>
-            item.id === itemId
-              ? {
-                  ...item,
-                  status: next,
-                  progress: next === 'completed' ? 100 : item.progress,
-                  timeSpentMinutes: item.timeSpentMinutes + addedMinutes,
-                  completedAt: next === 'completed' ? (item.completedAt ?? today()) : null,
-                  archivedAt: next === 'archived' ? today() : null,
-                }
-              : item,
-          ),
-          activityEvents,
-        }
+        notify('Could not move item. Changes reverted.', 'error')
       })
     },
-    [mutate],
+    [items, notify],
   )
 
   const toggleBookmark = useCallback(
     (itemId: string) => {
-      mutate((current) => {
-        const target = current.items.find((item) => item.id === itemId)
-        if (!target) return current
-        const nextBookmarked = !target.bookmarked
+      const previous = items.find((item) => item.id === itemId)
+      if (!previous) return
 
-        return {
-          ...current,
-          items: current.items.map((item) =>
-            item.id === itemId
-              ? {
-                  ...item,
-                  bookmarked: nextBookmarked,
-                  bookmarkedAt: item.bookmarked ? null : today(),
-                }
-              : item,
-          ),
-          activityEvents: nextBookmarked
-            ? recordActivity(current.activityEvents, 'bookmarked', itemId, 0)
-            : current.activityEvents,
+      const nextBookmarked = !previous.bookmarked
+      const updated: LearningItem = {
+        ...previous,
+        bookmarked: nextBookmarked,
+        bookmarkedAt: nextBookmarked ? today() : null,
+      }
+      const event = nextBookmarked ? createActivityEvent('bookmarked', itemId, 0) : null
+
+      setItems((current) => current.map((item) => (item.id === itemId ? updated : item)))
+      if (event) setActivityEvents((current) => [event, ...current])
+
+      const writes: Array<Promise<void>> = [studyApi.items.update(updated)]
+      if (event) writes.push(studyApi.activity.add(event))
+
+      void Promise.all(writes).catch(() => {
+        setItems((current) => current.map((item) => (item.id === itemId ? previous : item)))
+        if (event) {
+          setActivityEvents((current) => current.filter((entry) => entry.id !== event.id))
         }
+        notify('Could not update bookmark. Changes reverted.', 'error')
       })
     },
-    [mutate],
+    [items, notify],
   )
 
   const archiveItem = useCallback(
@@ -225,83 +356,134 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
         notes: draft.notes.trim() || undefined,
       }
 
-      mutate((current) => {
-        if (itemId) {
-          const previous = current.items.find((item) => item.id === itemId)
-          if (!previous) return current
+      if (itemId) {
+        const previous = items.find((item) => item.id === itemId)
+        if (!previous) return
 
-          const statusChanged = previous.status !== draft.status
-          const addedMinutes =
-            statusChanged && draft.status === 'completed'
-              ? Math.max(draft.estimatedMinutes - previous.timeSpentMinutes, 0)
-              : 0
+        const statusChanged = previous.status !== draft.status
+        const addedMinutes =
+          statusChanged && draft.status === 'completed'
+            ? Math.max(draft.estimatedMinutes - previous.timeSpentMinutes, 0)
+            : 0
 
-          let activityEvents = current.activityEvents
-          if (statusChanged && draft.status === 'in-progress') {
-            activityEvents = recordActivity(activityEvents, 'started', itemId, 0)
-          } else if (statusChanged && draft.status === 'completed') {
-            activityEvents = recordActivity(activityEvents, 'completed', itemId, addedMinutes)
-          }
-
-          return {
-            ...current,
-            items: current.items.map((item) =>
-              item.id === itemId
-                ? {
-                    ...item,
-                    ...details,
-                    progress: draft.status === 'completed' ? 100 : item.progress,
-                    timeSpentMinutes: item.timeSpentMinutes + addedMinutes,
-                    completedAt:
-                      draft.status === 'completed' ? (item.completedAt ?? today()) : null,
-                    archivedAt:
-                      draft.status === 'archived' ? (item.archivedAt ?? today()) : null,
-                  }
-                : item,
-            ),
-            activityEvents,
-          }
-        }
-
-        const createdId = `item-${Date.now().toString(36)}`
-        const initialMinutes =
-          draft.status === 'completed' ? Math.max(draft.estimatedMinutes, 0) : 0
-
-        let activityEvents = current.activityEvents
-        if (draft.status === 'in-progress') {
-          activityEvents = recordActivity(activityEvents, 'started', createdId, 0)
-        } else if (draft.status === 'completed') {
-          activityEvents = recordActivity(activityEvents, 'completed', createdId, initialMinutes)
-        }
-
-        const created: LearningItem = {
-          id: createdId,
+        const updated: LearningItem = {
+          ...previous,
           ...details,
-          progress: draft.status === 'completed' ? 100 : 0,
-          timeSpentMinutes: initialMinutes,
-          createdAt: today(),
-          completedAt: draft.status === 'completed' ? today() : null,
-          archivedAt: draft.status === 'archived' ? today() : null,
-          bookmarked: false,
-          bookmarkedAt: null,
+          progress: draft.status === 'completed' ? 100 : previous.progress,
+          timeSpentMinutes: previous.timeSpentMinutes + addedMinutes,
+          completedAt:
+            draft.status === 'completed' ? (previous.completedAt ?? today()) : null,
+          archivedAt:
+            draft.status === 'archived' ? (previous.archivedAt ?? today()) : null,
         }
 
-        return { ...current, items: [created, ...current.items], activityEvents }
+        const event =
+          statusChanged && draft.status === 'in-progress'
+            ? createActivityEvent('started', itemId, 0)
+            : statusChanged && draft.status === 'completed'
+              ? createActivityEvent('completed', itemId, addedMinutes)
+              : null
+
+        setItems((current) => current.map((item) => (item.id === itemId ? updated : item)))
+        if (event) setActivityEvents((current) => [event, ...current])
+
+        const writes: Array<Promise<void>> = [studyApi.items.update(updated)]
+        if (event) writes.push(studyApi.activity.add(event))
+
+        void Promise.all(writes).catch(() => {
+          setItems((current) => current.map((item) => (item.id === itemId ? previous : item)))
+          if (event) {
+            setActivityEvents((current) => current.filter((entry) => entry.id !== event.id))
+          }
+          notify('Could not update item. Changes reverted.', 'error')
+        })
+        return
+      }
+
+      const createdId = `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+      const initialMinutes =
+        draft.status === 'completed' ? Math.max(draft.estimatedMinutes, 0) : 0
+
+      const created: LearningItem = {
+        id: createdId,
+        ...details,
+        progress: draft.status === 'completed' ? 100 : 0,
+        timeSpentMinutes: initialMinutes,
+        createdAt: today(),
+        completedAt: draft.status === 'completed' ? today() : null,
+        archivedAt: draft.status === 'archived' ? today() : null,
+        bookmarked: false,
+        bookmarkedAt: null,
+      }
+
+      const event =
+        draft.status === 'in-progress'
+          ? createActivityEvent('started', createdId, 0)
+          : draft.status === 'completed'
+            ? createActivityEvent('completed', createdId, initialMinutes)
+            : null
+
+      setItems((current) => [created, ...current])
+      if (event) setActivityEvents((current) => [event, ...current])
+
+      const writes: Array<Promise<void>> = [studyApi.items.add(created)]
+      if (event) writes.push(studyApi.activity.add(event))
+
+      void Promise.all(writes).catch(() => {
+        setItems((current) => current.filter((item) => item.id !== created.id))
+        if (event) {
+          setActivityEvents((current) => current.filter((entry) => entry.id !== event.id))
+        }
+        notify('Could not save item. Changes reverted.', 'error')
       })
     },
-    [mutate],
+    [items, notify],
+  )
+
+  const deleteItem = useCallback(
+    (itemId: string) => {
+      const previousItem = items.find((item) => item.id === itemId)
+      if (!previousItem) return
+      const previousFocus = focus.filter((task) => task.itemId === itemId)
+
+      setItems((current) => current.filter((item) => item.id !== itemId))
+      setFocus((current) => current.filter((task) => task.itemId !== itemId))
+
+      void studyApi.items.remove(itemId).catch(() => {
+        setItems((current) =>
+          current.some((item) => item.id === itemId) ? current : [previousItem, ...current],
+        )
+        if (previousFocus.length > 0) {
+          setFocus((current) => {
+            const existing = new Set(current.map((task) => task.id))
+            const missing = previousFocus.filter((task) => !existing.has(task.id))
+            return missing.length > 0 ? [...current, ...missing] : current
+          })
+        }
+        notify('Could not delete item. Changes reverted.', 'error')
+      })
+    },
+    [items, focus, notify],
   )
 
   const toggleMilestone = useCallback(
     (milestoneId: string) => {
-      mutate((current) => ({
-        ...current,
-        milestones: current.milestones.map((milestone) =>
-          milestone.id === milestoneId ? { ...milestone, done: !milestone.done } : milestone,
-        ),
-      }))
+      const previous = milestones.find((milestone) => milestone.id === milestoneId)
+      if (!previous) return
+      const updated: Milestone = { ...previous, done: !previous.done }
+
+      setMilestones((current) =>
+        current.map((milestone) => (milestone.id === milestoneId ? updated : milestone)),
+      )
+
+      void studyApi.milestones.update(updated).catch(() => {
+        setMilestones((current) =>
+          current.map((milestone) => (milestone.id === milestoneId ? previous : milestone)),
+        )
+        notify('Could not update milestone. Changes reverted.', 'error')
+      })
     },
-    [mutate],
+    [milestones, notify],
   )
 
   const saveMilestone = useCallback(
@@ -309,44 +491,57 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
       const title = draft.title.trim()
       if (!title) return
 
-      mutate((current) => {
-        if (milestoneId) {
-          return {
-            ...current,
-            milestones: current.milestones.map((milestone) =>
-              milestone.id === milestoneId
-                ? { ...milestone, title, dueDate: draft.dueDate }
-                : milestone,
-            ),
-          }
-        }
+      if (milestoneId) {
+        const previous = milestones.find((milestone) => milestone.id === milestoneId)
+        if (!previous) return
+        const updated: Milestone = { ...previous, title, dueDate: draft.dueDate }
 
-        return {
-          ...current,
-          milestones: [
-            ...current.milestones,
-            {
-              id: `ms-${Date.now().toString(36)}`,
-              skillId,
-              title,
-              done: false,
-              dueDate: draft.dueDate,
-            },
-          ],
-        }
+        setMilestones((current) =>
+          current.map((milestone) => (milestone.id === milestoneId ? updated : milestone)),
+        )
+
+        void studyApi.milestones.update(updated).catch(() => {
+          setMilestones((current) =>
+            current.map((milestone) => (milestone.id === milestoneId ? previous : milestone)),
+          )
+          notify('Could not update milestone. Changes reverted.', 'error')
+        })
+        return
+      }
+
+      const created: Milestone = {
+        id: `ms-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        skillId,
+        title,
+        done: false,
+        dueDate: draft.dueDate,
+      }
+
+      setMilestones((current) => [...current, created])
+
+      void studyApi.milestones.add(created).catch(() => {
+        setMilestones((current) => current.filter((milestone) => milestone.id !== created.id))
+        notify('Could not save milestone. Changes reverted.', 'error')
       })
     },
-    [mutate],
+    [milestones, notify],
   )
 
   const deleteMilestone = useCallback(
     (milestoneId: string) => {
-      mutate((current) => ({
-        ...current,
-        milestones: current.milestones.filter((milestone) => milestone.id !== milestoneId),
-      }))
+      const previous = milestones.find((milestone) => milestone.id === milestoneId)
+      if (!previous) return
+
+      setMilestones((current) => current.filter((milestone) => milestone.id !== milestoneId))
+
+      void studyApi.milestones.remove(milestoneId).catch(() => {
+        setMilestones((current) =>
+          current.some((milestone) => milestone.id === milestoneId) ? current : [...current, previous],
+        )
+        notify('Could not delete milestone. Changes reverted.', 'error')
+      })
     },
-    [mutate],
+    [milestones, notify],
   )
 
   const saveSkill = useCallback(
@@ -361,82 +556,92 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
         targetDate: draft.targetDate,
       }
 
-      mutate((current) => {
-        if (skillId) {
-          return {
-            ...current,
-            skills: current.skills.map((skill) =>
-              skill.id === skillId ? { ...skill, ...details } : skill,
-            ),
-          }
-        }
+      if (skillId) {
+        const previous = skills.find((skill) => skill.id === skillId)
+        if (!previous) return
+        const updated: SkillRecord = { ...previous, ...details }
 
-        const taken = new Set(current.skills.map((skill) => skill.id))
-        const id = uniqueId(
-          slugify(name, `skill-${Date.now().toString(36)}`),
-          taken,
-        )
+        setSkills((current) => current.map((skill) => (skill.id === skillId ? updated : skill)))
 
-        return { ...current, skills: [{ id, ...details }, ...current.skills] }
+        void studyApi.skills.update(updated).catch(() => {
+          setSkills((current) =>
+            current.map((skill) => (skill.id === skillId ? previous : skill)),
+          )
+          notify('Could not update skill. Changes reverted.', 'error')
+        })
+        return
+      }
+
+      const taken = new Set(skills.map((skill) => skill.id))
+      const id = uniqueId(slugify(name, `skill-${Date.now().toString(36)}`), taken)
+      const created: SkillRecord = { id, ...details }
+
+      setSkills((current) => [created, ...current])
+
+      void studyApi.skills.add(created).catch(() => {
+        setSkills((current) => current.filter((skill) => skill.id !== created.id))
+        notify('Could not save skill. Changes reverted.', 'error')
       })
     },
-    [mutate],
+    [skills, notify],
   )
 
   const deleteSkill = useCallback(
     (skillId: string) => {
-      mutate((current) => ({
-        ...current,
-        skills: current.skills.filter((skill) => skill.id !== skillId),
-        milestones: current.milestones.filter((milestone) => milestone.skillId !== skillId),
-        goals: current.goals.map((goal) => ({
+      const previousSkill = skills.find((skill) => skill.id === skillId)
+      if (!previousSkill) return
+      const previousMilestones = milestones.filter((milestone) => milestone.skillId === skillId)
+      const previousGoals = goals
+
+      setSkills((current) => current.filter((skill) => skill.id !== skillId))
+      setMilestones((current) => current.filter((milestone) => milestone.skillId !== skillId))
+      setGoals((current) =>
+        current.map((goal) => ({
           ...goal,
           skillIds: goal.skillIds.filter((id) => id !== skillId),
         })),
-      }))
-    },
-    [mutate],
-  )
+      )
 
-  const deleteItem = useCallback(
-    (itemId: string) => {
-      mutate((current) => ({
-        ...current,
-        items: current.items.filter((item) => item.id !== itemId),
-        focus: current.focus.filter((task) => task.itemId !== itemId),
-      }))
+      void studyApi.skills.remove(skillId).catch(() => {
+        setSkills((current) =>
+          current.some((skill) => skill.id === skillId) ? current : [previousSkill, ...current],
+        )
+        if (previousMilestones.length > 0) {
+          setMilestones((current) => {
+            const existing = new Set(current.map((entry) => entry.id))
+            const missing = previousMilestones.filter((entry) => !existing.has(entry.id))
+            return missing.length > 0 ? [...current, ...missing] : current
+          })
+        }
+        setGoals(previousGoals)
+        notify('Could not delete skill. Changes reverted.', 'error')
+      })
     },
-    [mutate],
+    [skills, milestones, goals, notify],
   )
 
   const updateSettings = useCallback(
-    (settings: Partial<UserSettings>) => {
-      mutate((current) => ({
-        ...current,
-        settings: { ...current.settings, ...settings },
-      }))
+    (patch: Partial<UserSettings>) => {
+      const previous = settings
+      const next: UserSettings = { ...settings, ...patch }
+
+      setSettings(next)
+
+      void studyApi.settings.save(next).catch(() => {
+        setSettings(previous)
+        notify('Could not save settings. Changes reverted.', 'error')
+      })
     },
-    [mutate],
+    [settings, notify],
   )
 
   const updateProfile = useCallback(
-    (profile: Partial<UserProfile>) => {
-      mutate((current) => {
-        const name = (profile.name ?? current.profile.name).trim() || current.profile.name
-
-        return {
-          ...current,
-          profile: {
-            ...current.profile,
-            ...profile,
-            name,
-            firstName: name.split(/\s+/)[0] ?? name,
-            initials: initialsFor(name),
-          },
-        }
-      })
+    (patch: Partial<UserProfile>) => {
+      if (patch.role !== undefined) {
+        updateSettings({ role: patch.role })
+      }
     },
-    [mutate],
+    [updateSettings],
   )
 
   const saveGoal = useCallback(
@@ -451,42 +656,58 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
         skillIds: draft.skillIds,
       }
 
-      mutate((current) => {
-        if (goalId) {
-          return {
-            ...current,
-            goals: current.goals.map((goal) =>
-              goal.id === goalId ? { ...goal, ...details } : goal,
-            ),
-          }
-        }
+      if (goalId) {
+        const previous = goals.find((goal) => goal.id === goalId)
+        if (!previous) return
+        const updated: StudyGoal = { ...previous, ...details }
 
-        const taken = new Set(current.goals.map((goal) => goal.id))
-        const id = uniqueId(slugify(title, `goal-${Date.now().toString(36)}`), taken)
+        setGoals((current) => current.map((goal) => (goal.id === goalId ? updated : goal)))
 
-        return { ...current, goals: [...current.goals, { id, ...details }] }
+        void studyApi.goals.update(updated).catch(() => {
+          setGoals((current) => current.map((goal) => (goal.id === goalId ? previous : goal)))
+          notify('Could not update goal. Changes reverted.', 'error')
+        })
+        return
+      }
+
+      const taken = new Set(goals.map((goal) => goal.id))
+      const id = uniqueId(slugify(title, `goal-${Date.now().toString(36)}`), taken)
+      const created: StudyGoal = { id, ...details }
+
+      setGoals((current) => [...current, created])
+
+      void studyApi.goals.add(created).catch(() => {
+        setGoals((current) => current.filter((goal) => goal.id !== created.id))
+        notify('Could not save goal. Changes reverted.', 'error')
       })
     },
-    [mutate],
+    [goals, notify],
   )
 
   const deleteGoal = useCallback(
     (goalId: string) => {
-      mutate((current) => ({
-        ...current,
-        goals: current.goals.filter((goal) => goal.id !== goalId),
-      }))
+      const previous = goals.find((goal) => goal.id === goalId)
+      if (!previous) return
+
+      setGoals((current) => current.filter((goal) => goal.id !== goalId))
+
+      void studyApi.goals.remove(goalId).catch(() => {
+        setGoals((current) =>
+          current.some((goal) => goal.id === goalId) ? current : [...current, previous],
+        )
+        notify('Could not delete goal. Changes reverted.', 'error')
+      })
     },
-    [mutate],
+    [goals, notify],
   )
 
   const value = useMemo(
     () => ({
       status,
       dashboard,
-      items: state?.items ?? [],
-      milestones: state?.milestones ?? [],
-      activity: state?.activityEvents ?? EMPTY_ACTIVITY,
+      items,
+      milestones,
+      activity: activityEvents,
       counts: dashboard?.counts ?? emptyCounts,
       reload,
       toggleFocusTask,
@@ -509,7 +730,9 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
     [
       status,
       dashboard,
-      state,
+      items,
+      milestones,
+      activityEvents,
       reload,
       toggleFocusTask,
       moveItem,

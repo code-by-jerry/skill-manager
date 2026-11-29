@@ -1,4 +1,20 @@
 import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+  where,
+  writeBatch,
+  type DocumentReference,
+  type Unsubscribe,
+  type WriteBatch,
+} from 'firebase/firestore'
+import {
   addDays,
   differenceInDays,
   isSameDay,
@@ -7,22 +23,11 @@ import {
   startOfWeek,
   toISODate,
 } from '../lib/date'
+import { auth, db } from '../lib/firebase'
 import { deriveSkill, summarizeGoal } from '../lib/skills'
 import { stripUndefined } from './clean'
-import {
-  focusTasks,
-  goals as seedGoals,
-  learningItems,
-  milestones as seedMilestones,
-  profile,
-  seedActivityEvents,
-  seedDailyActivity,
-  settings as seedSettings,
-  skills as seedSkills,
-} from './mock'
 import type {
   ActivityEvent,
-  DailyActivity,
   DashboardData,
   DayStat,
   FocusTask,
@@ -38,10 +43,16 @@ import type {
   UserSettings,
 } from './types'
 
-const STORAGE_KEY = 'loop-study-v1'
-const NETWORK_DELAY = 420
+const COLLECTION_LIMIT = 500
+const BATCH_LIMIT = 500
 
-/** Everything the Study module keeps in the browser store. */
+export const defaultStudySettings: UserSettings = {
+  dailyGoalHours: 1.5,
+  weeklyGoalHours: 10,
+  role: '',
+}
+
+/** Everything the Study dashboard derives from. */
 export interface StudyState {
   items: LearningItem[]
   skills: SkillRecord[]
@@ -49,124 +60,51 @@ export interface StudyState {
   goals: StudyGoal[]
   focus: FocusTask[]
   activityEvents: ActivityEvent[]
-  dailyActivity: DailyActivity[]
   profile: UserProfile
   settings: UserSettings
 }
 
-const clone = <T,>(value: T): T => structuredClone(value)
-
-async function respond<T>(value: T): Promise<T> {
-  await new Promise((resolve) => setTimeout(resolve, NETWORK_DELAY))
-  return clone(value)
-}
-
-export function createEmptyStudyState(): StudyState {
-  return clone({
-    items: [],
-    skills: [],
-    milestones: [],
-    goals: [],
-    focus: [],
-    activityEvents: [],
-    dailyActivity: [],
-    profile: {
-      name: 'Daily Jam User',
-      firstName: 'there',
-      role: 'Personal workspace',
-      initials: 'DJ',
-      email: '',
-    },
-    settings: seedSettings,
-  })
-}
-
-function seedState(): StudyState {
-  const skills: SkillRecord[] = seedSkills.map(({ id, name, level, goal, targetDate }) => ({
-    id,
-    name,
-    level,
-    goal,
-    targetDate,
-  }))
-
-  return clone({
-    items: learningItems,
-    skills,
-    milestones: seedMilestones,
-    goals: seedGoals,
-    focus: focusTasks,
-    activityEvents: seedActivityEvents(),
-    dailyActivity: seedDailyActivity(),
-    profile,
-    settings: seedSettings,
-  })
-}
-
-function read(): StudyState | null {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-
-    const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object') return null
-
-    const candidate = parsed as Partial<StudyState>
-    if (
-      !Array.isArray(candidate.items) ||
-      !Array.isArray(candidate.skills) ||
-      !Array.isArray(candidate.milestones)
-    ) {
-      return null
-    }
-
-    const seeded = seedState()
-    const hasExistingDemoContent = candidate.items.length > 0 || candidate.skills.length > 0
-
-    return {
-      items: candidate.items.map((item) => ({ ...item, freeResource: item.freeResource ?? false })),
-      skills: candidate.skills,
-      milestones: candidate.milestones,
-      goals: Array.isArray(candidate.goals) ? candidate.goals : [],
-      focus: Array.isArray(candidate.focus) ? candidate.focus : seeded.focus,
-      activityEvents: Array.isArray(candidate.activityEvents)
-        ? candidate.activityEvents
-        : hasExistingDemoContent
-          ? seeded.activityEvents
-          : [],
-      dailyActivity: Array.isArray(candidate.dailyActivity)
-        ? candidate.dailyActivity
-        : hasExistingDemoContent
-          ? seeded.dailyActivity
-          : [],
-      profile: candidate.profile ?? seeded.profile,
-      settings: candidate.settings ?? seeded.settings,
-    }
-  } catch {
-    return null
+function requireUserContext() {
+  if (!db || !auth) {
+    throw new Error('Firebase is not initialized.')
   }
+  const uid = auth.currentUser?.uid
+  if (!uid) {
+    throw new Error('You must be signed in to access Study data.')
+  }
+  return { firestore: db, uid }
 }
 
-function write(state: StudyState) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stripUndefined(state)))
-  } catch {
-    // Private mode or a full quota — the app keeps working in memory.
+function userCollection(uid: string, name: string) {
+  const { firestore } = requireUserContext()
+  return collection(firestore, 'users', uid, name)
+}
+
+function userDoc(uid: string, name: string, id: string) {
+  const { firestore } = requireUserContext()
+  return doc(firestore, 'users', uid, name, id)
+}
+
+function settingsDoc(uid: string) {
+  const { firestore } = requireUserContext()
+  return doc(firestore, 'users', uid, 'meta', 'settings')
+}
+
+async function commitDeletes(refs: DocumentReference[]) {
+  const { firestore } = requireUserContext()
+  for (let index = 0; index < refs.length; index += BATCH_LIMIT) {
+    const batch = writeBatch(firestore)
+    refs.slice(index, index + BATCH_LIMIT).forEach((ref) => batch.delete(ref))
+    await batch.commit()
   }
 }
 
 const weekLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-function buildMinutesByDate(state: StudyState): Map<string, number> {
+function buildMinutesByDate(events: ActivityEvent[]): Map<string, number> {
   const map = new Map<string, number>()
 
-  for (const day of state.dailyActivity) {
-    if (day.minutes > 0) {
-      map.set(day.date, (map.get(day.date) ?? 0) + day.minutes)
-    }
-  }
-
-  for (const event of state.activityEvents) {
+  for (const event of events) {
     if (event.minutes > 0) {
       map.set(event.date, (map.get(event.date) ?? 0) + event.minutes)
     }
@@ -289,7 +227,7 @@ function bestStreak(minutesByDate: Map<string, number>) {
  * reflected without touching any stored number.
  */
 export function buildDashboard(state: StudyState): DashboardData {
-  const minutesByDate = buildMinutesByDate(state)
+  const minutesByDate = buildMinutesByDate(state.activityEvents)
   const week = buildWeek(minutesByDate)
   const weekMinutes = week.reduce((total, day) => total + day.minutes, 0)
   const weekStart = startOfWeek(new Date())
@@ -338,30 +276,293 @@ export function buildDashboard(state: StudyState): DashboardData {
   }
 }
 
-/**
- * Small data-access layer for the Study module. The UI only ever talks to
- * `studyApi`, so the browser store can become a real database later.
- */
 export const studyApi = {
-  async getState(): Promise<StudyState> {
-    const stored = read()
-    if (stored) return respond(stored)
+  items: {
+    subscribe(
+      onChange: (items: LearningItem[]) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      const { uid } = requireUserContext()
+      const q = query(
+        userCollection(uid, 'learningItems'),
+        orderBy('createdAt', 'desc'),
+        limit(COLLECTION_LIMIT),
+      )
+      return onSnapshot(
+        q,
+        (snapshot) => {
+          onChange(
+            snapshot.docs.map((item) => ({
+              ...(item.data() as Omit<LearningItem, 'id'>),
+              id: item.id,
+              freeResource: Boolean(item.data().freeResource),
+            })),
+          )
+        },
+        onError,
+      )
+    },
 
-    const seeded = seedState()
-    write(seeded)
-    return respond(seeded)
+    async add(item: LearningItem): Promise<void> {
+      const { uid } = requireUserContext()
+      await setDoc(userDoc(uid, 'learningItems', item.id), stripUndefined(item))
+    },
+
+    async update(item: LearningItem): Promise<void> {
+      const { uid } = requireUserContext()
+      await setDoc(userDoc(uid, 'learningItems', item.id), stripUndefined(item))
+    },
+
+    async remove(itemId: string): Promise<void> {
+      const { uid } = requireUserContext()
+      const focusSnap = await getDocs(
+        query(userCollection(uid, 'focusTasks'), where('itemId', '==', itemId)),
+      )
+      await commitDeletes([
+        userDoc(uid, 'learningItems', itemId),
+        ...focusSnap.docs.map((entry) => entry.ref),
+      ])
+    },
   },
 
-  async saveState(state: StudyState): Promise<void> {
-    write(state)
+  skills: {
+    subscribe(
+      onChange: (skills: SkillRecord[]) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      const { uid } = requireUserContext()
+      const q = query(userCollection(uid, 'skills'), limit(COLLECTION_LIMIT))
+      return onSnapshot(
+        q,
+        (snapshot) => {
+          onChange(
+            snapshot.docs.map((item) => ({
+              ...(item.data() as Omit<SkillRecord, 'id'>),
+              id: item.id,
+            })),
+          )
+        },
+        onError,
+      )
+    },
+
+    async add(skill: SkillRecord): Promise<void> {
+      const { uid } = requireUserContext()
+      await setDoc(userDoc(uid, 'skills', skill.id), stripUndefined(skill))
+    },
+
+    async update(skill: SkillRecord): Promise<void> {
+      const { uid } = requireUserContext()
+      await setDoc(userDoc(uid, 'skills', skill.id), stripUndefined(skill))
+    },
+
+    /** Deletes the skill, its milestones, and strips its id from any goals in batches. */
+    async remove(skillId: string): Promise<void> {
+      const { firestore, uid } = requireUserContext()
+      const [milestonesSnap, goalsSnap] = await Promise.all([
+        getDocs(query(userCollection(uid, 'milestones'), where('skillId', '==', skillId))),
+        getDocs(query(userCollection(uid, 'goals'), where('skillIds', 'array-contains', skillId))),
+      ])
+
+      const deleteRefs: DocumentReference[] = [
+        userDoc(uid, 'skills', skillId),
+        ...milestonesSnap.docs.map((entry) => entry.ref),
+      ]
+      const goalUpdates = goalsSnap.docs.map((entry) => {
+        const data = entry.data() as Omit<StudyGoal, 'id'>
+        return {
+          ref: entry.ref,
+          data: stripUndefined({
+            ...data,
+            id: entry.id,
+            skillIds: (data.skillIds ?? []).filter((id) => id !== skillId),
+          }),
+        }
+      })
+
+      const ops: Array<(batch: WriteBatch) => void> = [
+        ...deleteRefs.map((ref) => (batch: WriteBatch) => {
+          batch.delete(ref)
+        }),
+        ...goalUpdates.map((item) => (batch: WriteBatch) => {
+          batch.set(item.ref, item.data)
+        }),
+      ]
+
+      for (let index = 0; index < ops.length; index += BATCH_LIMIT) {
+        const batch = writeBatch(firestore)
+        ops.slice(index, index + BATCH_LIMIT).forEach((apply) => apply(batch))
+        await batch.commit()
+      }
+    },
   },
 
-  async getActivity(): Promise<ActivityEvent[]> {
-    const stored = read()
-    if (stored) return respond(stored.activityEvents)
+  milestones: {
+    subscribe(
+      onChange: (milestones: Milestone[]) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      const { uid } = requireUserContext()
+      const q = query(userCollection(uid, 'milestones'), limit(COLLECTION_LIMIT))
+      return onSnapshot(
+        q,
+        (snapshot) => {
+          onChange(
+            snapshot.docs.map((item) => ({
+              ...(item.data() as Omit<Milestone, 'id'>),
+              id: item.id,
+            })),
+          )
+        },
+        onError,
+      )
+    },
 
-    const seeded = seedState()
-    write(seeded)
-    return respond(seeded.activityEvents)
+    async add(milestone: Milestone): Promise<void> {
+      const { uid } = requireUserContext()
+      await setDoc(userDoc(uid, 'milestones', milestone.id), stripUndefined(milestone))
+    },
+
+    async update(milestone: Milestone): Promise<void> {
+      const { uid } = requireUserContext()
+      await setDoc(userDoc(uid, 'milestones', milestone.id), stripUndefined(milestone))
+    },
+
+    async remove(milestoneId: string): Promise<void> {
+      const { uid } = requireUserContext()
+      await deleteDoc(userDoc(uid, 'milestones', milestoneId))
+    },
+  },
+
+  goals: {
+    subscribe(
+      onChange: (goals: StudyGoal[]) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      const { uid } = requireUserContext()
+      const q = query(userCollection(uid, 'goals'), limit(COLLECTION_LIMIT))
+      return onSnapshot(
+        q,
+        (snapshot) => {
+          onChange(
+            snapshot.docs.map((item) => ({
+              ...(item.data() as Omit<StudyGoal, 'id'>),
+              id: item.id,
+              skillIds: Array.isArray(item.data().skillIds) ? item.data().skillIds : [],
+            })),
+          )
+        },
+        onError,
+      )
+    },
+
+    async add(goal: StudyGoal): Promise<void> {
+      const { uid } = requireUserContext()
+      await setDoc(userDoc(uid, 'goals', goal.id), stripUndefined(goal))
+    },
+
+    async update(goal: StudyGoal): Promise<void> {
+      const { uid } = requireUserContext()
+      await setDoc(userDoc(uid, 'goals', goal.id), stripUndefined(goal))
+    },
+
+    async remove(goalId: string): Promise<void> {
+      const { uid } = requireUserContext()
+      await deleteDoc(userDoc(uid, 'goals', goalId))
+    },
+  },
+
+  focus: {
+    subscribe(
+      onChange: (tasks: FocusTask[]) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      const { uid } = requireUserContext()
+      const q = query(userCollection(uid, 'focusTasks'), limit(COLLECTION_LIMIT))
+      return onSnapshot(
+        q,
+        (snapshot) => {
+          onChange(
+            snapshot.docs.map((item) => ({
+              ...(item.data() as Omit<FocusTask, 'id'>),
+              id: item.id,
+            })),
+          )
+        },
+        onError,
+      )
+    },
+
+    async update(task: FocusTask): Promise<void> {
+      const { uid } = requireUserContext()
+      await setDoc(userDoc(uid, 'focusTasks', task.id), stripUndefined(task))
+    },
+  },
+
+  activity: {
+    subscribe(
+      onChange: (events: ActivityEvent[]) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      const { uid } = requireUserContext()
+      const q = query(
+        userCollection(uid, 'activityEvents'),
+        orderBy('date', 'desc'),
+        limit(COLLECTION_LIMIT),
+      )
+      return onSnapshot(
+        q,
+        (snapshot) => {
+          onChange(
+            snapshot.docs.map((item) => ({
+              ...(item.data() as Omit<ActivityEvent, 'id'>),
+              id: item.id,
+            })),
+          )
+        },
+        onError,
+      )
+    },
+
+    async add(event: ActivityEvent): Promise<void> {
+      const { uid } = requireUserContext()
+      await setDoc(userDoc(uid, 'activityEvents', event.id), stripUndefined(event))
+    },
+  },
+
+  settings: {
+    subscribe(
+      onChange: (settings: UserSettings) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      const { uid } = requireUserContext()
+      return onSnapshot(
+        settingsDoc(uid),
+        (snapshot) => {
+          if (!snapshot.exists()) {
+            onChange({ ...defaultStudySettings })
+            return
+          }
+          const data = snapshot.data() as Partial<UserSettings>
+          onChange({
+            dailyGoalHours:
+              typeof data.dailyGoalHours === 'number'
+                ? data.dailyGoalHours
+                : defaultStudySettings.dailyGoalHours,
+            weeklyGoalHours:
+              typeof data.weeklyGoalHours === 'number'
+                ? data.weeklyGoalHours
+                : defaultStudySettings.weeklyGoalHours,
+            role: typeof data.role === 'string' ? data.role : '',
+          })
+        },
+        onError,
+      )
+    },
+
+    async save(settings: UserSettings): Promise<void> {
+      const { uid } = requireUserContext()
+      await setDoc(settingsDoc(uid), stripUndefined(settings))
+    },
   },
 }

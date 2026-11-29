@@ -31,6 +31,7 @@ import { MoneyProvider } from './store/MoneyProvider'
 import { ProjectsProvider } from './store/ProjectsProvider'
 import { StudyStoreProvider } from './store/StudyStoreProvider'
 import { ThemeProvider } from './store/ThemeProvider'
+import { ToastProvider } from './store/ToastProvider'
 
 function RequireAuth() {
   const { user, loading } = useAuth()
@@ -54,16 +55,18 @@ function RequireAuth() {
   }
 
   return (
-    <StudyStoreProvider>
-      <ComposerProvider>
-        <MoneyProvider>
-          <ProjectsProvider>
-            <Outlet />
-            <MoneyComposer />
-          </ProjectsProvider>
-        </MoneyProvider>
-      </ComposerProvider>
-    </StudyStoreProvider>
+    <ToastProvider>
+      <StudyStoreProvider>
+        <ComposerProvider>
+          <MoneyProvider>
+            <ProjectsProvider>
+              <Outlet />
+              <MoneyComposer />
+            </ProjectsProvider>
+          </MoneyProvider>
+        </ComposerProvider>
+      </StudyStoreProvider>
+    </ToastProvider>
   )
 }
 

@@ -155,6 +155,7 @@ export interface UserProfile {
 export interface UserSettings {
   dailyGoalHours: number
   weeklyGoalHours: number
+  role?: string
 }
 
 export interface DayStat {
