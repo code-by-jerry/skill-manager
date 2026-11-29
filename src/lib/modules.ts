@@ -4,6 +4,7 @@ import {
   Calendar,
   CalendarDays,
   CalendarRange,
+  CheckSquare,
   FolderKanban,
   History,
   Landmark,
@@ -76,6 +77,7 @@ export const modules: WorkspaceModule[] = [
     items: [
       { to: '/projects', label: 'Projects', icon: FolderKanban, end: true },
       { to: '/projects/board', label: 'Board', icon: ListChecks },
+      { to: '/projects/tasks', label: 'My Tasks', icon: CheckSquare },
     ],
   },
 ]

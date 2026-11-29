@@ -11,7 +11,7 @@ import { EmptyState } from '../../components/ui/empty-state'
 import { FilterSelect } from '../../components/ui/filter-select'
 import type { ProjectTask, TaskPriority, TaskStatus } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
-import { formatDueDate, formatShortDate } from '../../lib/format'
+import { formatDueDate, formatDuration, formatShortDate } from '../../lib/format'
 import { totalsFor } from '../../lib/money/aggregate'
 import { formatMoney, formatSignedMoney } from '../../lib/money/format'
 import { entryLabel } from '../../lib/money/meta'
@@ -25,7 +25,8 @@ import {
   taskStatusMeta,
   type TaskDueFilter,
 } from '../../lib/projects/meta'
-import { canDeleteProjectTask, isOwnedProject } from '../../lib/projects/shared'
+import { canDeleteProjectTask, isOwnedProject, normalizeEmail } from '../../lib/projects/shared'
+import { getMemberDisplayName, getMemberInitials } from '../../lib/projects/task-utils'
 import { useAuth } from '../../store/auth-context'
 import { useClock } from '../../store/clock-context'
 import { useProjects } from '../../store/projects-context'
@@ -71,6 +72,7 @@ export function ProjectBoardPage() {
   const [priorityFilter, setPriorityFilter] = useState<'all' | TaskPriority>('all')
   const [statusFilter, setStatusFilter] = useState<'all' | TaskStatus>('all')
   const [dueFilter, setDueFilter] = useState<TaskDueFilter>('all')
+  const [assigneeFilter, setAssigneeFilter] = useState<string>('all')
   const [quickTitles, setQuickTitles] = useState<Record<TaskStatus, string>>(emptyQuickAdd)
   const [quickSaving, setQuickSaving] = useState<Record<TaskStatus, boolean>>({
     todo: false,
@@ -116,7 +118,25 @@ export function ProjectBoardPage() {
     query.trim().length > 0 ||
     priorityFilter !== 'all' ||
     statusFilter !== 'all' ||
-    dueFilter !== 'all'
+    dueFilter !== 'all' ||
+    assigneeFilter !== 'all'
+
+  const assigneeOptions = useMemo(() => {
+    const scopeProjects =
+      projectFilter !== 'all'
+        ? projectOptions.filter((p) => p.id === projectFilter)
+        : projectOptions
+    const seen = new Map<string, string>()
+    for (const proj of scopeProjects) {
+      for (const member of proj.team) {
+        const email = normalizeEmail(member.email)
+        if (!seen.has(email)) {
+          seen.set(email, getMemberDisplayName(email, proj.team))
+        }
+      }
+    }
+    return [...seen.entries()].map(([email, label]) => ({ value: email, label }))
+  }, [projectFilter, projectOptions])
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -124,19 +144,25 @@ export function ProjectBoardPage() {
       if (priorityFilter !== 'all' && task.priority !== priorityFilter) return false
       if (statusFilter !== 'all' && task.status !== statusFilter) return false
       if (!matchesTaskDueFilter(task, dueFilter, today)) return false
+      if (assigneeFilter === 'unassigned') {
+        if (task.assigneeEmail) return false
+      } else if (assigneeFilter !== 'all') {
+        if (!task.assigneeEmail || normalizeEmail(task.assigneeEmail) !== assigneeFilter) return false
+      }
       if (needle) {
-        const hay = `${task.title} ${task.notes ?? ''}`.toLowerCase()
+        const hay = `${task.code} ${task.title} ${task.notes ?? ''} ${(task.tags ?? []).join(' ')}`.toLowerCase()
         if (!hay.includes(needle)) return false
       }
       return true
     })
-  }, [projectScoped, priorityFilter, statusFilter, dueFilter, query, today])
+  }, [projectScoped, priorityFilter, statusFilter, dueFilter, assigneeFilter, query, today])
 
   const clearFilters = () => {
     setQuery('')
     setPriorityFilter('all')
     setStatusFilter('all')
     setDueFilter('all')
+    setAssigneeFilter('all')
   }
 
   const selectedProject = projectFilter !== 'all' ? projectById.get(projectFilter) : undefined
@@ -383,6 +409,17 @@ export function ProjectBoardPage() {
           />
 
           <FilterSelect
+            label="Assignee"
+            value={assigneeFilter}
+            onChange={(value) => setAssigneeFilter(value)}
+            options={[
+              { value: 'all', label: 'Anyone' },
+              { value: 'unassigned', label: 'Unassigned' },
+              ...assigneeOptions,
+            ]}
+          />
+
+          <FilterSelect
             label="Priority"
             value={priorityFilter}
             onChange={(value) => setPriorityFilter(value as 'all' | TaskPriority)}
@@ -608,46 +645,72 @@ export function ProjectBoardPage() {
 
                         return (
                           <li key={task.id} className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-soft/60">
-                            <button
-                              type="button"
-                              onClick={() => handleEdit(task.id)}
-                              className="flex min-w-0 flex-1 items-center gap-3 py-0.5 text-left"
-                            >
-                              <span
-                                className={cn(
-                                  'min-w-0 flex-1 truncate text-[12.5px] font-medium',
-                                  task.status === 'done' ? 'text-muted line-through' : 'text-ink',
-                                )}
+                              <button
+                                type="button"
+                                onClick={() => handleEdit(task.id)}
+                                className="flex min-w-0 flex-1 items-center gap-2.5 py-0.5 text-left"
                               >
-                                {task.title}
-                              </span>
-                              {steps ? (
-                                <span className="hidden shrink-0 text-[10.5px] tabular-nums text-muted sm:inline">
-                                  {steps.done}/{steps.total} steps
+                                {task.code ? (
+                                  <span className="hidden shrink-0 font-mono text-[10.5px] text-muted sm:inline">
+                                    {task.code}
+                                  </span>
+                                ) : null}
+                                <span
+                                  className={cn(
+                                    'min-w-0 flex-1 truncate text-[12.5px] font-medium',
+                                    task.status === 'done' ? 'text-muted line-through' : 'text-ink',
+                                  )}
+                                >
+                                  {task.title}
                                 </span>
-                              ) : null}
-                              <span
-                                className={cn(
-                                  'hidden w-24 shrink-0 text-right text-[10.5px] text-muted sm:inline',
-                                  isOverdue(task.dueDate, today) &&
-                                    task.status !== 'done' &&
-                                    'font-medium text-danger',
-                                )}
-                              >
-                                {task.status === 'done'
-                                  ? 'Done'
-                                  : formatDueDate(task.dueDate) ?? 'No date'}
-                              </span>
-                              <Badge tone={priority.tone}>{priority.label}</Badge>
-                              {task.milestoneId &&
-                              isOwnedProject(project, user?.uid) &&
-                              ownedMilestoneIds.has(task.milestoneId) ? (
-                                <Badge tone="info">Learning</Badge>
-                              ) : null}
-                              <Badge tone={taskStatusMeta[task.status].tone}>
-                                {taskStatusMeta[task.status].label}
-                              </Badge>
-                            </button>
+                                {(task.tags ?? []).slice(0, 2).map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="hidden shrink-0 rounded bg-soft px-1.5 py-px text-[10px] font-medium text-ink-soft md:inline"
+                                  >
+                                    #{tag}
+                                  </span>
+                                ))}
+                                {task.estimateMinutes ? (
+                                  <span className="hidden shrink-0 text-[10.5px] tabular-nums text-muted sm:inline">
+                                    {formatDuration(task.estimateMinutes)}
+                                  </span>
+                                ) : null}
+                                {steps ? (
+                                  <span className="hidden shrink-0 text-[10.5px] tabular-nums text-muted sm:inline">
+                                    {steps.done}/{steps.total} steps
+                                  </span>
+                                ) : null}
+                                {task.assigneeEmail ? (
+                                  <span
+                                    title={`Assigned to ${getMemberDisplayName(task.assigneeEmail, project.team)}`}
+                                    className="hidden size-5 shrink-0 place-items-center rounded-full bg-accent-soft text-[9px] font-semibold text-accent-ink sm:grid"
+                                  >
+                                    {getMemberInitials(task.assigneeEmail, project.team)}
+                                  </span>
+                                ) : null}
+                                <span
+                                  className={cn(
+                                    'hidden w-24 shrink-0 text-right text-[10.5px] text-muted sm:inline',
+                                    isOverdue(task.dueDate, today) &&
+                                      task.status !== 'done' &&
+                                      'font-medium text-danger',
+                                  )}
+                                >
+                                  {task.status === 'done'
+                                    ? 'Done'
+                                    : formatDueDate(task.dueDate) ?? 'No date'}
+                                </span>
+                                <Badge tone={priority.tone}>{priority.label}</Badge>
+                                {task.milestoneId &&
+                                isOwnedProject(project, user?.uid) &&
+                                ownedMilestoneIds.has(task.milestoneId) ? (
+                                  <Badge tone="info">Learning</Badge>
+                                ) : null}
+                                <Badge tone={taskStatusMeta[task.status].tone}>
+                                  {taskStatusMeta[task.status].label}
+                                </Badge>
+                              </button>
 
                             <ActionMenu
                               label={`Actions for ${task.title}`}

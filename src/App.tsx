@@ -74,6 +74,9 @@ const ProjectsPage = lazy(() =>
 const ProjectBoardPage = lazy(() =>
   import('./pages/projects/ProjectBoardPage').then((m) => ({ default: m.ProjectBoardPage })),
 )
+const MyTasksPage = lazy(() =>
+  import('./pages/projects/MyTasksPage').then((m) => ({ default: m.MyTasksPage })),
+)
 
 function AuthScreenSkeleton() {
   return (
@@ -193,6 +196,7 @@ export default function App() {
                       <Route path="projects">
                         <Route index element={<ProjectsPage />} />
                         <Route path="board" element={<ProjectBoardPage />} />
+                        <Route path="tasks" element={<MyTasksPage />} />
                       </Route>
 
                       <Route path="*" element={<FallbackRedirect />} />

@@ -9,14 +9,22 @@ import type {
   TaskStatus,
 } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
+import { formatDuration } from '../../lib/format'
 import { taskColumns, taskPriorityMeta, taskStatusMeta } from '../../lib/projects/meta'
-import { canDeleteProjectTask, isOwnedProject } from '../../lib/projects/shared'
+import { canDeleteProjectTask, isOwnedProject, normalizeEmail } from '../../lib/projects/shared'
+import {
+  getMemberDisplayName,
+  normalizeTags,
+  parseEstimateInput,
+} from '../../lib/projects/task-utils'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useAuth } from '../../store/auth-context'
 import { useProjects } from '../../store/projects-context'
 import { useOptionalStudy } from '../../store/study-context'
 import { useToast } from '../../store/toast-context'
+import { Badge } from '../ui/badge'
 import { ConfirmDialog } from '../ui/confirm-dialog'
+import { TaskActivityTab } from './TaskActivityTab'
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
@@ -39,6 +47,7 @@ function buildInitialDraft(
   projects: Project[],
   composerProjectId: string | null,
   composerStatus: TaskStatus,
+  composerAssigneeEmail: string | null,
   composerMilestoneId: string | null,
   composerTitle: string | null,
 ): TaskDraft {
@@ -51,6 +60,9 @@ function buildInitialDraft(
       status: editing.status,
       priority: editing.priority,
       dueDate: editing.dueDate,
+      estimateMinutes: editing.estimateMinutes,
+      tags: editing.tags ?? [],
+      assigneeEmail: editing.assigneeEmail ?? null,
       subtasks: editing.subtasks,
       milestoneId: editing.milestoneId ?? '',
     }
@@ -62,6 +74,9 @@ function buildInitialDraft(
     status: composerStatus,
     priority: 'medium',
     dueDate: null,
+    estimateMinutes: undefined,
+    tags: [],
+    assigneeEmail: composerAssigneeEmail ?? null,
     subtasks: [],
     milestoneId: composerMilestoneId ?? '',
   }
@@ -94,10 +109,16 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
       projects,
       composer.projectId,
       composer.status,
+      composer.assigneeEmail,
       composer.milestoneId,
       composer.title,
     ),
   )
+  const [tab, setTab] = useState<'details' | 'activity'>('details')
+  const [estimateText, setEstimateText] = useState(() =>
+    editing?.estimateMinutes ? formatDuration(editing.estimateMinutes) : '',
+  )
+  const [tagInput, setTagInput] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [subtaskTitle, setSubtaskTitle] = useState('')
@@ -109,11 +130,19 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
   useDialogFocus(panelRef, !confirmDelete, closeComposer)
 
   useEffect(() => {
+    if (tab !== 'details') return
     const focusTimer = window.setTimeout(() => titleRef.current?.focus(), 80)
     return () => window.clearTimeout(focusTimer)
-  }, [])
+  }, [tab])
 
   const patch = (values: Partial<TaskDraft>) => setDraft((current) => ({ ...current, ...values }))
+
+  const addTag = () => {
+    const cleaned = normalizeTags(tagInput)
+    if (cleaned.length === 0) return
+    patch({ tags: normalizeTags([...(draft.tags ?? []), ...cleaned]) })
+    setTagInput('')
+  }
 
   const addSubtask = () => {
     const title = subtaskTitle.trim()
@@ -129,6 +158,7 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
   }
 
   const selectedProject = projects.find((project) => project.id === draft.projectId)
+  const teamMembers = selectedProject?.team ?? []
   const canLinkMilestone = isOwnedProject(selectedProject, user?.uid)
   const allowDelete = Boolean(
     editing &&
@@ -142,7 +172,7 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    if (saving) return
+    if (saving || tab !== 'details') return
 
     if (!draft.title.trim()) {
       setError('A task needs a name — three words is plenty.')
@@ -154,11 +184,29 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
       return
     }
 
+    const parsedEstimate = parseEstimateInput(estimateText)
+    if (!parsedEstimate.valid) {
+      setError('Use an estimate like 1h 30m, 45m, or 1.5h.')
+      return
+    }
+
+    const pendingTags = tagInput.trim()
+      ? normalizeTags([...(draft.tags ?? []), ...normalizeTags(tagInput)])
+      : (draft.tags ?? [])
+
+    const nextDraft: TaskDraft = {
+      ...(canLinkMilestone ? draft : { ...draft, milestoneId: '' }),
+      estimateMinutes: parsedEstimate.minutes,
+      tags: pendingTags,
+      assigneeEmail:
+        draft.assigneeEmail &&
+        selectedProject?.participants.includes(normalizeEmail(draft.assigneeEmail))
+          ? normalizeEmail(draft.assigneeEmail)
+          : null,
+    }
+
     setSaving(true)
-    const ok = await saveTask(
-      canLinkMilestone ? draft : { ...draft, milestoneId: '' },
-      editing?.id,
-    )
+    const ok = await saveTask(nextDraft, editing?.id)
     setSaving(false)
     if (!ok) return
 
@@ -186,75 +234,157 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
           ref={panelRef}
           tabIndex={-1}
           onKeyDown={(event) => {
-            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            if (tab === 'details' && (event.metaKey || event.ctrlKey) && event.key === 'Enter') {
               event.preventDefault()
               formRef.current?.requestSubmit()
             }
           }}
           className="animate-slide-in relative flex h-full w-full flex-col border-l border-line bg-surface shadow-lift sm:max-w-[440px]"
         >
-          <header className="flex items-start justify-between gap-4 border-b border-line/70 px-5 py-4">
-            <div className="min-w-0">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
-                {editing ? 'Edit task' : 'New task'}
-              </p>
-              <h2 id="task-composer-title" className="mt-1 text-[17px] font-semibold tracking-[-0.02em]">
-                {editing ? 'Adjust the task' : 'What needs doing?'}
-              </h2>
+          <header className="border-b border-line/70 px-5 py-4">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    {editing ? 'Edit task' : 'New task'}
+                  </p>
+                  {editing?.code ? (
+                    <Badge tone="neutral" className="font-mono text-[10px]">
+                      {editing.code}
+                    </Badge>
+                  ) : null}
+                </div>
+                <h2 id="task-composer-title" className="mt-1 text-[17px] font-semibold tracking-[-0.02em]">
+                  {editing ? 'Adjust the task' : 'What needs doing?'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={closeComposer}
+                aria-label="Close"
+                className="grid size-8 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-soft hover:text-ink"
+              >
+                <X className="size-4" strokeWidth={2} aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={closeComposer}
-              aria-label="Close"
-              className="grid size-8 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-soft hover:text-ink"
-            >
-              <X className="size-4" strokeWidth={2} aria-hidden="true" />
-            </button>
+
+            {editing ? (
+              <div role="tablist" aria-label="Task sections" className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-line bg-canvas/50 p-1">
+                {(['details', 'activity'] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === option}
+                    onClick={() => setTab(option)}
+                    className={cn(
+                      'h-7 rounded-lg text-[11.5px] font-medium capitalize transition-colors',
+                      tab === option
+                        ? 'bg-surface text-ink shadow-card'
+                        : 'text-muted hover:text-ink',
+                    )}
+                  >
+                    {option === 'details' ? 'Details' : 'Activity'}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </header>
 
-          <form ref={formRef} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-            <div className="flex-1 overflow-y-auto px-5 py-4">
-              <Field label="Task" htmlFor="task-title">
-                <input
-                  id="task-title"
-                  ref={titleRef}
-                  value={draft.title}
-                  onChange={(event) => {
-                    setError('')
-                    patch({ title: event.target.value })
-                  }}
-                  placeholder="e.g. Draft the case study intro"
-                  autoComplete="off"
-                  className="mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2.5 text-[14px] font-medium text-ink transition-colors duration-200 placeholder:font-normal placeholder:text-muted/70 focus:border-accent focus:bg-surface"
-                />
-              </Field>
-
-              <div className="mt-3.5 grid grid-cols-2 gap-3">
-                <Field label="Project" htmlFor="task-project">
-                  <select
-                    id="task-project"
-                    value={draft.projectId}
-                    onChange={(event) => patch({ projectId: event.target.value })}
-                    className={fieldClass}
-                  >
-                    {selectableProjects.map((project) => (
-                      <option key={project.id} value={project.id}>
-                        {project.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-
-                <Field label="Due date" htmlFor="task-due">
+          {editing && tab === 'activity' ? (
+            <TaskActivityTab key={editing.id} task={editing} project={selectedProject} />
+          ) : (
+            <form ref={formRef} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+              <div className="flex-1 overflow-y-auto px-5 py-4">
+                <Field label="Task" htmlFor="task-title">
                   <input
-                    id="task-due"
-                    type="date"
-                    value={draft.dueDate ?? ''}
-                    onChange={(event) => patch({ dueDate: event.target.value || null })}
-                    className={fieldClass}
+                    id="task-title"
+                    ref={titleRef}
+                    value={draft.title}
+                    onChange={(event) => {
+                      setError('')
+                      patch({ title: event.target.value })
+                    }}
+                    placeholder="e.g. Draft the case study intro"
+                    autoComplete="off"
+                    className="mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2.5 text-[14px] font-medium text-ink transition-colors duration-200 placeholder:font-normal placeholder:text-muted/70 focus:border-accent focus:bg-surface"
                   />
                 </Field>
-              </div>
+
+                <div className="mt-3.5 grid grid-cols-2 gap-3">
+                  <Field label="Project" htmlFor="task-project">
+                    <select
+                      id="task-project"
+                      value={draft.projectId}
+                      disabled={Boolean(editing)}
+                      onChange={(event) => {
+                        const nextId = event.target.value
+                        const nextProj = projects.find((p) => p.id === nextId)
+                        const currentAssignee = draft.assigneeEmail
+                          ? normalizeEmail(draft.assigneeEmail)
+                          : null
+                        const keepAssignee =
+                          currentAssignee && nextProj?.participants.includes(currentAssignee)
+                            ? currentAssignee
+                            : null
+                        patch({ projectId: nextId, assigneeEmail: keepAssignee })
+                      }}
+                      className={cn(fieldClass, editing && 'cursor-not-allowed opacity-70')}
+                    >
+                      {selectableProjects.map((project) => (
+                        <option key={project.id} value={project.id}>
+                          {project.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+
+                  <Field label="Due date" htmlFor="task-due">
+                    <input
+                      id="task-due"
+                      type="date"
+                      value={draft.dueDate ?? ''}
+                      onChange={(event) => patch({ dueDate: event.target.value || null })}
+                      className={fieldClass}
+                    />
+                  </Field>
+                </div>
+
+                <div className="mt-3.5 grid grid-cols-2 gap-3">
+                  <Field label="Assignee" htmlFor="task-assignee">
+                    <select
+                      id="task-assignee"
+                      value={draft.assigneeEmail ?? ''}
+                      onChange={(event) =>
+                        patch({ assigneeEmail: event.target.value || null })
+                      }
+                      className={fieldClass}
+                    >
+                      <option value="">Unassigned</option>
+                      {teamMembers.map((member) => {
+                        const label = getMemberDisplayName(member.email, teamMembers)
+                        return (
+                          <option key={member.email} value={member.email}>
+                            {label === member.email ? label : `${label} (${member.email})`}
+                          </option>
+                        )
+                      })}
+                    </select>
+                  </Field>
+
+                  <Field label="Estimate" htmlFor="task-estimate">
+                    <input
+                      id="task-estimate"
+                      value={estimateText}
+                      onChange={(event) => {
+                        setError('')
+                        setEstimateText(event.target.value)
+                      }}
+                      placeholder="e.g. 1h 30m"
+                      className={fieldClass}
+                    />
+                  </Field>
+                </div>
 
               <div className="mt-3.5">
                 <span className="block text-[11.5px] font-medium text-ink-soft">Status</span>
@@ -297,6 +427,63 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                       {taskPriorityMeta[priority].label}
                     </button>
                   ))}
+                </div>
+              </div>
+
+              <div className="mt-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="task-tags" className="block text-[11.5px] font-medium text-ink-soft">
+                    Tags
+                  </label>
+                  <span className="text-[10.5px] text-muted">{(draft.tags ?? []).length}/20</span>
+                </div>
+                {(draft.tags ?? []).length > 0 ? (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {(draft.tags ?? []).map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 rounded-md border border-line bg-canvas/60 px-2 py-0.5 text-[11px] font-medium text-ink-soft"
+                      >
+                        #{tag}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patch({
+                              tags: (draft.tags ?? []).filter((entry) => entry !== tag),
+                            })
+                          }
+                          aria-label={`Remove tag ${tag}`}
+                          className="text-muted hover:text-danger"
+                        >
+                          <X className="size-2.5" strokeWidth={2.2} aria-hidden="true" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <input
+                    id="task-tags"
+                    value={tagInput}
+                    onChange={(event) => setTagInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ',') {
+                        event.preventDefault()
+                        addTag()
+                      }
+                    }}
+                    placeholder="Add tag, press Enter…"
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-canvas/60 px-2.5 text-[12px] text-ink transition-colors placeholder:text-muted/70 focus:border-accent focus:bg-surface"
+                  />
+                  <button
+                    type="button"
+                    onClick={addTag}
+                    disabled={!tagInput.trim()}
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-line px-2 text-[11px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink disabled:opacity-40"
+                  >
+                    <Plus className="size-3" strokeWidth={2.4} aria-hidden="true" />
+                    Add
+                  </button>
                 </div>
               </div>
 
@@ -453,7 +640,8 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                 saves
               </p>
             </footer>
-          </form>
+            </form>
+          )}
         </div>
       </div>
 

@@ -16,6 +16,7 @@ export interface TaskComposerState {
   taskId: string | null
   projectId: string | null
   status: TaskStatus
+  assigneeEmail: string | null
   milestoneId: string | null
   title: string | null
 }
@@ -42,6 +43,7 @@ export interface ProjectsContextValue {
     taskId?: string
     projectId?: string
     status?: TaskStatus
+    assigneeEmail?: string | null
     /** Prefills for "create task from milestone". */
     milestoneId?: string
     title?: string

@@ -13,7 +13,7 @@ service cloud.firestore {
 
     // Populated from VITE_ALLOWED_EMAILS by `npm run rules:render` into firestore.rules.publish.
     function fullUsers() {
-      return ['you@example.com', 'partner@example.com'];
+      return ['azhagirishankar5@gmail.com', 'divyadharshini146@gmail.com'];
     }
 
     function isFullUser() {

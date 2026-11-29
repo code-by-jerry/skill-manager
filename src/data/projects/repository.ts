@@ -18,6 +18,12 @@ import {
 import { isFullUserEmail } from '../../lib/auth/allowlist'
 import { auth, db } from '../../lib/firebase'
 import { formatTaskCode, normalizeEmail } from '../../lib/projects/shared'
+import {
+  clampActivitySummary,
+  createActivityRecord,
+  normalizeTags,
+  type ActivityDraftInput,
+} from '../../lib/projects/task-utils'
 import { stripUndefined } from '../clean'
 import type { Project, ProjectTask, TaskActivity, TaskDraft } from './types'
 
@@ -177,19 +183,51 @@ export const projectsApi = {
       await setDoc(sharedProjectDoc(project.id), stripUndefined(project))
     },
 
-    async update(project: Project): Promise<void> {
-      requireAuthContext()
-      await setDoc(sharedProjectDoc(project.id), stripUndefined(project))
+    async update(project: Project, activityInput?: ActivityDraftInput | null): Promise<void> {
+      const { firestore, email, displayName } = requireAuthContext()
+      const batch = writeBatch(firestore)
+      batch.set(sharedProjectDoc(project.id), stripUndefined(project))
+
+      if (activityInput) {
+        const record = createActivityRecord(
+          project.id,
+          activityInput,
+          email,
+          displayName || email,
+          project.updatedAt || new Date().toISOString(),
+        )
+        batch.set(projectActivityDoc(project.id, record.id), stripUndefined(record))
+      }
+
+      await batch.commit()
     },
 
     /**
      * Approves any newly added non-full invitees in `approvedUsers/{email}` first,
-     * then updates `team`, `managers`, and `participants` together on the project doc.
+     * then updates `team`, `managers`, and `participants` together with a `team` activity entry.
      */
-    async updateTeam(project: Project, nonFullEmailsToApprove: string[]): Promise<void> {
-      requireAuthContext()
+    async updateTeam(
+      project: Project,
+      nonFullEmailsToApprove: string[],
+      activityInput?: ActivityDraftInput | null,
+    ): Promise<void> {
+      const { firestore, email, displayName } = requireAuthContext()
       await ensureApprovedUsers(nonFullEmailsToApprove)
-      await setDoc(sharedProjectDoc(project.id), stripUndefined(project))
+      const batch = writeBatch(firestore)
+      batch.set(sharedProjectDoc(project.id), stripUndefined(project))
+
+      if (activityInput) {
+        const record = createActivityRecord(
+          project.id,
+          activityInput,
+          email,
+          displayName || email,
+          project.updatedAt || new Date().toISOString(),
+        )
+        batch.set(projectActivityDoc(project.id, record.id), stripUndefined(record))
+      }
+
+      await batch.commit()
     },
 
     /**
@@ -285,7 +323,7 @@ export const projectsApi = {
           priority: draft.priority,
           dueDate: draft.dueDate,
           estimateMinutes: draft.estimateMinutes,
-          tags: Array.isArray(draft.tags) ? draft.tags : [],
+          tags: normalizeTags(draft.tags ?? []),
           subtasks: Array.isArray(draft.subtasks) ? draft.subtasks : [],
           assigneeEmail: draft.assigneeEmail ? normalizeEmail(draft.assigneeEmail) : null,
           createdByEmail: email,
@@ -318,22 +356,112 @@ export const projectsApi = {
       })
     },
 
-    async update(task: ProjectTask): Promise<void> {
-      requireAuthContext()
-      await setDoc(
+    async update(task: ProjectTask, activities: ActivityDraftInput[] = []): Promise<void> {
+      const { firestore, email, displayName } = requireAuthContext()
+      const nowIso = task.updatedAt || new Date().toISOString()
+      const batch = writeBatch(firestore)
+
+      batch.set(
         projectTaskDoc(task.projectId, task.id),
         stripUndefined({
           ...task,
-          tags: Array.isArray(task.tags) ? task.tags : [],
+          tags: normalizeTags(task.tags ?? []),
           subtasks: Array.isArray(task.subtasks) ? task.subtasks : [],
           assigneeEmail: task.assigneeEmail ? normalizeEmail(task.assigneeEmail) : null,
         }),
       )
+
+      activities.forEach((item, index) => {
+        const activityId = `act-${Date.now().toString(36)}-${index}-${Math.random().toString(36).slice(2, 6)}`
+        const record = createActivityRecord(
+          task.projectId,
+          item,
+          email,
+          displayName || email,
+          nowIso,
+          activityId,
+        )
+        batch.set(projectActivityDoc(task.projectId, activityId), stripUndefined(record))
+      })
+
+      await batch.commit()
     },
 
     async remove(projectId: string, taskId: string): Promise<void> {
       requireAuthContext()
       await deleteDoc(projectTaskDoc(projectId, taskId))
+    },
+  },
+
+  activity: {
+    subscribeForTask(
+      projectId: string,
+      taskId: string,
+      onChange: (items: TaskActivity[]) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      requireAuthContext()
+      const activityQuery = query(
+        projectActivityCollection(projectId),
+        where('taskId', '==', taskId),
+        limit(100),
+      )
+
+      return onSnapshot(
+        activityQuery,
+        (snapshot) => {
+          const list = snapshot.docs
+            .map((item) => {
+              const raw = item.data() as Partial<TaskActivity>
+              return {
+                ...(raw as Omit<TaskActivity, 'id'>),
+                id: item.id,
+                projectId,
+                taskId: raw.taskId ?? taskId,
+                mentions: Array.isArray(raw.mentions) ? raw.mentions : [],
+              }
+            })
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+          onChange(list)
+        },
+        (error) => {
+          onError(error)
+        },
+      )
+    },
+
+    async addComment(
+      projectId: string,
+      taskId: string,
+      summary: string,
+      mentions: string[],
+    ): Promise<TaskActivity> {
+      const { email, displayName } = requireAuthContext()
+      const text = clampActivitySummary(summary)
+      if (!text) {
+        throw new Error('Comment cannot be empty.')
+      }
+
+      const nowIso = new Date().toISOString()
+      const record = createActivityRecord(
+        projectId,
+        {
+          taskId,
+          type: 'comment',
+          summary: text,
+          mentions: [...new Set(mentions.map(normalizeEmail).filter(Boolean))],
+        },
+        email,
+        displayName || email,
+        nowIso,
+      )
+      await setDoc(projectActivityDoc(projectId, record.id), stripUndefined(record))
+      return record
+    },
+
+    async deleteComment(projectId: string, activityId: string): Promise<void> {
+      requireAuthContext()
+      await deleteDoc(projectActivityDoc(projectId, activityId))
     },
   },
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { LegacyProject, LegacyProjectTask, Project } from '../../data/projects/types'
 import {
   buildProjectMigrationPlan,
+  canDeleteActivityComment,
   canDeleteProjectTask,
   deriveRoleArrays,
   formatTaskCode,
@@ -214,6 +215,41 @@ describe('team role permissions & validation', () => {
     ).toBe(true)
     expect(
       canDeleteProjectTask(sampleProject, { createdByEmail: 'owner@example.com' }, 'mem@example.com', 'uid-mem'),
+    ).toBe(false)
+  })
+
+  it('restricts comment deletion to comment author or managers', () => {
+    expect(
+      canDeleteActivityComment(
+        sampleProject,
+        { type: 'comment', actorEmail: 'owner@example.com' },
+        'mgr@example.com',
+        'uid-mgr',
+      ),
+    ).toBe(true)
+    expect(
+      canDeleteActivityComment(
+        sampleProject,
+        { type: 'comment', actorEmail: 'mem@example.com' },
+        'MEM@example.com',
+        'uid-mem',
+      ),
+    ).toBe(true)
+    expect(
+      canDeleteActivityComment(
+        sampleProject,
+        { type: 'comment', actorEmail: 'owner@example.com' },
+        'mem@example.com',
+        'uid-mem',
+      ),
+    ).toBe(false)
+    expect(
+      canDeleteActivityComment(
+        sampleProject,
+        { type: 'status', actorEmail: 'mem@example.com' },
+        'owner@example.com',
+        'uid-owner',
+      ),
     ).toBe(false)
   })
 

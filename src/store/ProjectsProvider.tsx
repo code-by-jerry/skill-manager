@@ -17,6 +17,12 @@ import {
   isOwnedProject,
   normalizeEmail,
 } from '../lib/projects/shared'
+import {
+  buildProjectUpdateActivity,
+  buildTaskUpdateActivities,
+  buildTeamChangeActivity,
+  normalizeTags,
+} from '../lib/projects/task-utils'
 import { useAuth } from './auth-context'
 import { useOptionalMoney } from './money-context'
 import type {
@@ -33,6 +39,7 @@ const closedComposer: TaskComposerState = {
   taskId: null,
   projectId: null,
   status: 'todo',
+  assigneeEmail: null,
   milestoneId: null,
   title: null,
 }
@@ -148,6 +155,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       taskId: options?.taskId ?? null,
       projectId: options?.projectId ?? null,
       status: options?.status ?? 'todo',
+      assigneeEmail: options?.assigneeEmail ?? null,
       milestoneId: options?.milestoneId ?? null,
       title: options?.title ?? null,
     })
@@ -181,25 +189,33 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       if (taskId) {
         const previous = tasks.find((entry) => entry.id === taskId)
         if (!previous) return false
+        const project = projects.find((entry) => entry.id === previous.projectId)
 
         const milestoneId = draft.milestoneId.trim() || undefined
+        const nextAssignee =
+          draft.assigneeEmail !== undefined
+            ? draft.assigneeEmail
+              ? normalizeEmail(draft.assigneeEmail)
+              : null
+            : previous.assigneeEmail
         const updated: ProjectTask = {
           ...previous,
-          projectId: draft.projectId,
+          projectId: previous.projectId,
           title,
           notes: draft.notes.trim() || undefined,
           status: draft.status,
           priority: draft.priority,
           dueDate: draft.dueDate,
           estimateMinutes: draft.estimateMinutes,
-          tags: Array.isArray(draft.tags) ? draft.tags : previous.tags,
+          tags: normalizeTags(draft.tags ?? previous.tags),
           subtasks: draft.subtasks,
-          assigneeEmail:
-            draft.assigneeEmail !== undefined ? draft.assigneeEmail : previous.assigneeEmail,
+          assigneeEmail: nextAssignee,
           milestoneId,
           updatedAt: nowIso,
           completedAt: draft.status === 'done' ? (previous.completedAt ?? nowIso) : null,
         }
+
+        const activities = buildTaskUpdateActivities(previous, updated, project?.team)
 
         setTasksByProject((current) => ({
           ...current,
@@ -208,20 +224,20 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
           ),
         }))
 
-      void projectsApi.tasks.update(updated).catch((error) => {
-        setTasksByProject((current) => ({
-          ...current,
-          [previous.projectId]: (current[previous.projectId] ?? []).map((task) =>
-            task.id === taskId ? previous : task,
-          ),
-        }))
-        notify(
-          isPermissionDeniedError(error)
-            ? 'You no longer have access to this project.'
-            : 'Could not update task. Changes reverted.',
-          'error',
-        )
-      })
+        void projectsApi.tasks.update(updated, activities).catch((error) => {
+          setTasksByProject((current) => ({
+            ...current,
+            [previous.projectId]: (current[previous.projectId] ?? []).map((task) =>
+              task.id === taskId ? previous : task,
+            ),
+          }))
+          notify(
+            isPermissionDeniedError(error)
+              ? 'You no longer have access to this project.'
+              : 'Could not update task. Changes reverted.',
+            'error',
+          )
+        })
 
         if (draft.status === 'done' && previous.status !== 'done') {
           promptForMilestone(updated.projectId, milestoneId, title)
@@ -250,13 +266,14 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         return false
       }
     },
-    [tasks, promptForMilestone, notify],
+    [tasks, projects, promptForMilestone, notify],
   )
 
   const moveTask = useCallback(
     (taskId: string, next: TaskStatus) => {
       const previous = tasks.find((entry) => entry.id === taskId)
       if (!previous || previous.status === next) return
+      const project = projects.find((entry) => entry.id === previous.projectId)
 
       const nowIso = new Date().toISOString()
       const updated: ProjectTask = {
@@ -265,6 +282,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         updatedAt: nowIso,
         completedAt: next === 'done' ? (previous.completedAt ?? nowIso) : null,
       }
+      const activities = buildTaskUpdateActivities(previous, updated, project?.team)
 
       setTasksByProject((current) => ({
         ...current,
@@ -273,7 +291,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         ),
       }))
 
-      void projectsApi.tasks.update(updated).catch(() => {
+      void projectsApi.tasks.update(updated, activities).catch(() => {
         setTasksByProject((current) => ({
           ...current,
           [previous.projectId]: (current[previous.projectId] ?? []).map((entry) =>
@@ -287,7 +305,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         promptForMilestone(previous.projectId, previous.milestoneId, previous.title)
       }
     },
-    [tasks, promptForMilestone, notify],
+    [tasks, projects, promptForMilestone, notify],
   )
 
   const deleteTask = useCallback(
@@ -324,6 +342,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     (taskId: string, subtaskId: string) => {
       const previous = tasks.find((task) => task.id === taskId)
       if (!previous) return
+      const project = projects.find((entry) => entry.id === previous.projectId)
 
       const updated: ProjectTask = {
         ...previous,
@@ -332,6 +351,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
           subtask.id === subtaskId ? { ...subtask, done: !subtask.done } : subtask,
         ),
       }
+      const activities = buildTaskUpdateActivities(previous, updated, project?.team)
 
       setTasksByProject((current) => ({
         ...current,
@@ -340,7 +360,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         ),
       }))
 
-      void projectsApi.tasks.update(updated).catch(() => {
+      void projectsApi.tasks.update(updated, activities).catch(() => {
         setTasksByProject((current) => ({
           ...current,
           [previous.projectId]: (current[previous.projectId] ?? []).map((task) =>
@@ -350,7 +370,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         notify('Could not update subtask. Changes reverted.', 'error')
       })
     },
-    [tasks, notify],
+    [tasks, projects, notify],
   )
 
   const addProject = useCallback(
@@ -427,11 +447,13 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         updatedAt: new Date().toISOString(),
       }
 
+      const activity = buildProjectUpdateActivity(previous, updated)
+
       setProjects((current) =>
         current.map((project) => (project.id === projectId ? updated : project)),
       )
 
-      void projectsApi.projects.update(updated).catch((error) => {
+      void projectsApi.projects.update(updated, activity).catch((error) => {
         setProjects((current) =>
           current.map((project) => (project.id === projectId ? previous : project)),
         )
@@ -467,13 +489,14 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       const nonFullToApprove = participants.filter(
         (email) => !previousParticipants.has(email) && !isFullUserEmail(email),
       )
+      const teamActivity = buildTeamChangeActivity(previous.team, team)
 
       setProjects((current) =>
         current.map((project) => (project.id === projectId ? updated : project)),
       )
 
       try {
-        await projectsApi.projects.updateTeam(updated, nonFullToApprove)
+        await projectsApi.projects.updateTeam(updated, nonFullToApprove, teamActivity)
         return true
       } catch (error) {
         setProjects((current) =>
@@ -501,11 +524,12 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         archived,
         updatedAt: new Date().toISOString(),
       }
+      const activity = buildProjectUpdateActivity(previous, updated)
       setProjects((current) =>
         current.map((project) => (project.id === projectId ? updated : project)),
       )
 
-      void projectsApi.projects.update(updated).catch(() => {
+      void projectsApi.projects.update(updated, activity).catch(() => {
         setProjects((current) =>
           current.map((project) => (project.id === projectId ? previous : project)),
         )

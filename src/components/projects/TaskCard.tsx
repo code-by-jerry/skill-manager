@@ -1,8 +1,8 @@
-import { ArrowRight, CalendarClock, CircleCheck, GraduationCap, PencilLine, Trash2 } from 'lucide-react'
+import { ArrowRight, CalendarClock, CircleCheck, Clock, GraduationCap, PencilLine, Trash2 } from 'lucide-react'
 import type { DragEvent } from 'react'
 import type { Project, ProjectTask } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
-import { formatDueDate } from '../../lib/format'
+import { formatDueDate, formatDuration } from '../../lib/format'
 import {
   isOverdue,
   projectColorStyles,
@@ -11,6 +11,7 @@ import {
   taskPriorityMeta,
   taskStatusMeta,
 } from '../../lib/projects/meta'
+import { getMemberDisplayName, getMemberInitials } from '../../lib/projects/task-utils'
 import { useClock } from '../../store/clock-context'
 import { ActionMenu, type MenuAction } from '../ui/action-menu'
 import { Badge } from '../ui/badge'
@@ -46,6 +47,12 @@ export function TaskCard({
   const overdue = task.status !== 'done' && isOverdue(task.dueDate, today)
   const subtasks = subtaskProgress(task)
   const color = project ? projectColorStyles[project.color] : null
+  const assigneeInitials = getMemberInitials(task.assigneeEmail, project?.team)
+  const assigneeLabel = task.assigneeEmail
+    ? getMemberDisplayName(task.assigneeEmail, project?.team)
+    : null
+  const visibleTags = (task.tags ?? []).slice(0, 2)
+  const extraTagCount = Math.max(0, (task.tags ?? []).length - visibleTags.length)
 
   const actions: MenuAction[] = [
     { label: 'Edit task', icon: PencilLine, onSelect: () => onEdit(task) },
@@ -89,16 +96,26 @@ export function TaskCard({
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        {project ? (
-          <span className="inline-flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-muted">
-            <span className={cn('size-1.5 shrink-0 rounded-full', color?.dot)} aria-hidden="true" />
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-muted">
+          {color ? <span className={cn('size-1.5 shrink-0 rounded-full', color.dot)} aria-hidden="true" /> : null}
+          {task.code ? <span className="shrink-0 font-mono text-ink-soft">{task.code}</span> : null}
+          {project ? (
             <span className="truncate">{project.name}</span>
-          </span>
-        ) : (
-          <span className="text-[10.5px] text-muted">No project</span>
-        )}
+          ) : !task.code ? (
+            <span>No project</span>
+          ) : null}
+        </span>
 
         <div className="flex shrink-0 items-center gap-0.5">
+          {assigneeInitials && assigneeLabel ? (
+            <span
+              title={`Assigned to ${assigneeLabel}`}
+              aria-label={`Assigned to ${assigneeLabel}`}
+              className="mr-0.5 grid size-6 place-items-center rounded-full bg-accent-soft text-[9.5px] font-semibold text-accent-ink"
+            >
+              {assigneeInitials}
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={() => onToggleDone(task)}
@@ -138,6 +155,12 @@ export function TaskCard({
 
       <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] text-muted">
         <Badge tone={priority.tone}>{priority.label}</Badge>
+        {task.estimateMinutes ? (
+          <span className="inline-flex items-center gap-0.5 tabular-nums">
+            <Clock className="size-3" strokeWidth={2} aria-hidden="true" />
+            {formatDuration(task.estimateMinutes)}
+          </span>
+        ) : null}
         {due ? (
           <span className={cn('inline-flex items-center gap-1', overdue && 'font-medium text-danger')}>
             <CalendarClock className="size-3" strokeWidth={2} aria-hidden="true" />
@@ -156,6 +179,22 @@ export function TaskCard({
           </Badge>
         ) : null}
       </div>
+
+      {visibleTags.length > 0 ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {visibleTags.map((tag) => (
+            <span
+              key={tag}
+              className="rounded bg-soft px-1.5 py-px text-[10px] font-medium text-ink-soft"
+            >
+              #{tag}
+            </span>
+          ))}
+          {extraTagCount > 0 ? (
+            <span className="text-[10px] text-muted">+{extraTagCount}</span>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   )
 }

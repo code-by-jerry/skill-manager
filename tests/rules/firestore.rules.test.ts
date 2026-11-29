@@ -528,4 +528,62 @@ describe('Firestore security rules', () => {
     }
     await assertSucceeds(deleteDoc(doc(aliceDb, 'projects', bigProjectId)))
   })
+
+  it('allows batched task updates with activity entries, rejects activity edits, and enforces comment delete rules', async () => {
+    await seedSharedProjectWithTeam()
+
+    const aliceDb = dbFor(ALICE_UID, ALICE_EMAIL)
+    const bobDb = dbFor(BOB_UID, BOB_EMAIL)
+
+    // Member B updates a task and writes its activity doc in one writeBatch
+    const batch = writeBatch(bobDb)
+    batch.update(doc(bobDb, 'projects', PROJECT_ID, 'tasks', 'task-alice'), {
+      status: 'doing',
+      updatedAt: '2026-01-03T10:00:00.000Z',
+    })
+    batch.set(doc(bobDb, 'projects', PROJECT_ID, 'activity', 'act-status-1'), {
+      taskId: 'task-alice',
+      type: 'status',
+      actorEmail: BOB_EMAIL,
+      actorName: 'Bob',
+      summary: 'WEB-1: Changed status from To do to Doing',
+      mentions: [],
+      createdAt: '2026-01-03T10:00:00.000Z',
+    })
+    await assertSucceeds(batch.commit())
+
+    // Alice and Bob add comments
+    await assertSucceeds(
+      setDoc(doc(aliceDb, 'projects', PROJECT_ID, 'activity', 'cmt-alice'), {
+        taskId: 'task-alice',
+        type: 'comment',
+        actorEmail: ALICE_EMAIL,
+        actorName: 'Alice',
+        summary: 'Please check @bob@example.com',
+        mentions: [BOB_EMAIL],
+        createdAt: '2026-01-03T11:00:00.000Z',
+      }),
+    )
+    await assertSucceeds(
+      setDoc(doc(bobDb, 'projects', PROJECT_ID, 'activity', 'cmt-bob'), {
+        taskId: 'task-alice',
+        type: 'comment',
+        actorEmail: BOB_EMAIL,
+        actorName: 'Bob',
+        summary: 'On it',
+        mentions: [],
+        createdAt: '2026-01-03T11:05:00.000Z',
+      }),
+    )
+
+    // Activity updates are forbidden for everyone
+    await assertFails(
+      updateDoc(doc(aliceDb, 'projects', PROJECT_ID, 'activity', 'cmt-bob'), { summary: 'Edited' }),
+    )
+
+    // Member B cannot delete Alice's comment; Alice (manager) can delete Bob's comment; Bob can delete own
+    await assertFails(deleteDoc(doc(bobDb, 'projects', PROJECT_ID, 'activity', 'cmt-alice')))
+    await assertSucceeds(deleteDoc(doc(bobDb, 'projects', PROJECT_ID, 'activity', 'act-status-1')))
+    await assertSucceeds(deleteDoc(doc(aliceDb, 'projects', PROJECT_ID, 'activity', 'cmt-bob')))
+  })
 })

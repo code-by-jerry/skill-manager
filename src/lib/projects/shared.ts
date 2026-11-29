@@ -171,6 +171,19 @@ export function canDeleteProjectTask(
   return normalizeEmail(task.createdByEmail) === normalized
 }
 
+export function canDeleteActivityComment(
+  project: Pick<Project, 'ownerUid' | 'managers' | 'participants'> | undefined,
+  activity: { type: string; actorEmail: string },
+  email: string | null | undefined,
+  uid: string | null | undefined,
+): boolean {
+  if (activity.type !== 'comment') return false
+  if (isProjectManager(project, email, uid)) return true
+  const normalized = email ? normalizeEmail(email) : ''
+  if (!normalized) return false
+  return normalizeEmail(activity.actorEmail) === normalized
+}
+
 export function validateTeamMemberCandidate(input: {
   rawEmail: string
   existingTeam: TeamMember[]
