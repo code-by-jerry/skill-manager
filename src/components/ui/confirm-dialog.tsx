@@ -1,16 +1,21 @@
 import { AlertTriangle } from 'lucide-react'
 import { useEffect } from 'react'
+import { cn } from '../../lib/cn'
 
 export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Delete',
+  confirmTone = 'danger',
+  cancelLabel = 'Keep it',
   onConfirm,
   onCancel,
 }: {
   title: string
   description: string
   confirmLabel?: string
+  confirmTone?: 'danger' | 'accent'
+  cancelLabel?: string
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -70,12 +75,17 @@ export function ConfirmDialog({
             onClick={onCancel}
             className="h-9 rounded-xl border border-line px-3.5 text-[12.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
           >
-            Keep it
+            {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="ml-auto h-9 rounded-xl bg-danger px-4 text-[12.5px] font-semibold text-white transition-opacity duration-200 hover:opacity-90"
+            className={cn(
+              'ml-auto h-9 rounded-xl px-4 text-[12.5px] font-semibold text-white transition-opacity duration-200 hover:opacity-90',
+              confirmTone === 'danger'
+                ? 'bg-danger'
+                : 'bg-accent dark:text-[#15132e]',
+            )}
           >
             {confirmLabel}
           </button>

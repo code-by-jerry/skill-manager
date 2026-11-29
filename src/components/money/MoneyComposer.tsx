@@ -45,10 +45,11 @@ const emptyDraft = (date: string, direction: MoneyDirection, kind?: MoneyKind): 
   amount: 0,
   note: '',
   person: '',
+  projectId: '',
 })
 
 export function MoneyComposer() {
-  const { composer, entries, closeComposer, addEntry, updateEntry } = useMoney()
+  const { composer, entries, projects, closeComposer, addEntry, updateEntry } = useMoney()
   const { notify } = useComposer()
 
   const editing = composer.entryId ? entries.find((entry) => entry.id === composer.entryId) ?? null : null
@@ -75,6 +76,7 @@ export function MoneyComposer() {
         amount: entry?.amount ?? 0,
         note: entry?.note ?? '',
         person: entry?.person ?? '',
+        projectId: entry?.projectId ?? '',
       })
       setExpanded(true)
     } else {
@@ -341,6 +343,22 @@ export function MoneyComposer() {
                     />
                   </Field>
                 ) : null}
+
+                <Field label="Project (optional)" htmlFor="money-project">
+                  <select
+                    id="money-project"
+                    value={draft.projectId}
+                    onChange={(event) => patch({ projectId: event.target.value })}
+                    className={fieldClass}
+                  >
+                    <option value="">No project</option>
+                    {projects.map((project) => (
+                      <option key={project.id} value={project.id}>
+                        {project.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
 
                 <Field label="Note" htmlFor="money-note">
                   <input

@@ -55,6 +55,7 @@ export function MoneyReportsPage() {
       amount,
       note: direction === 'receivable' ? `${person} settled up` : `Settled with ${person}`,
       person,
+      projectId: '',
     })
     notify(
       direction === 'receivable'

@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarClock, CircleCheck, PencilLine, Trash2 } from 'lucide-react'
+import { ArrowRight, CalendarClock, CircleCheck, GraduationCap, PencilLine, Trash2 } from 'lucide-react'
 import type { DragEvent } from 'react'
 import type { Project, ProjectTask } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
@@ -134,6 +134,12 @@ export function TaskCard({
           <span className="tabular-nums">
             {subtasks.done}/{subtasks.total} steps
           </span>
+        ) : null}
+        {task.milestoneId ? (
+          <Badge tone="info">
+            <GraduationCap className="size-2.5" strokeWidth={2.2} aria-hidden="true" />
+            Learning
+          </Badge>
         ) : null}
       </div>
     </article>

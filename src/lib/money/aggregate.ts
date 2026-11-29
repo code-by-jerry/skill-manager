@@ -388,6 +388,59 @@ export function monthOf(date: string) {
   return parseISODate(date).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 }
 
+export interface UpcomingEmi {
+  label: string
+  amount: number
+  dueDate: string
+  /** Whole days from today; 0 means today. */
+  daysAway: number
+}
+
+/**
+ * Projects the next EMI for each recurring EMI label from the last entry's
+ * day of month. There is no loan schedule yet — this is an estimate.
+ */
+export function upcomingEmis(entries: MoneyEntry[], withinDays = 45): UpcomingEmi[] {
+  const today = startOfDay(new Date())
+  const latest = new Map<string, MoneyEntry>()
+
+  entries.forEach((entry) => {
+    if (entry.kind !== 'emi') return
+    const key = (entry.note ?? 'EMI').trim().toLowerCase()
+    const current = latest.get(key)
+    if (!current || entry.date > current.date) latest.set(key, entry)
+  })
+
+  return [...latest.values()]
+    .map((entry) => {
+      const last = parseISODate(entry.date)
+      const day = last.getDate()
+
+      const dayIn = (year: number, month: number) => {
+        const daysInMonth = new Date(year, month + 1, 0).getDate()
+        return new Date(year, month, Math.min(day, daysInMonth))
+      }
+
+      let cursor = new Date(last.getFullYear(), last.getMonth() + 1, 1)
+      let due = dayIn(cursor.getFullYear(), cursor.getMonth())
+
+      // Old seed data can be months behind — roll forward to the next due date.
+      while (due < today) {
+        cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1)
+        due = dayIn(cursor.getFullYear(), cursor.getMonth())
+      }
+
+      return {
+        label: entry.note?.trim() || 'EMI',
+        amount: entry.amount,
+        dueDate: toISODate(due),
+        daysAway: Math.round((due.getTime() - today.getTime()) / 86_400_000),
+      }
+    })
+    .filter((row) => row.daysAway <= withinDays)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+}
+
 export function orderedKinds(direction: 'in' | 'out'): MoneyKind[] {
   return Object.entries(kindMeta)
     .filter(([, meta]) => meta.direction === direction)

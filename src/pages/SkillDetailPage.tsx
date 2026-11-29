@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Info, PencilLine, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Info, ListPlus, PencilLine, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { MilestoneDialog } from '../components/skills/MilestoneDialog'
@@ -124,6 +124,10 @@ export function SkillDetailPage() {
     deleteSkill(skill.id)
     notify('Skill deleted. Its items stay in My Learning as General.')
     navigate('/skills')
+  }
+
+  const createTaskFromMilestone = (milestone: Milestone) => {
+    navigate(`/projects/board?newTask=${milestone.id}`)
   }
 
   const handleMilestoneSave = (draft: MilestoneDraft) => {
@@ -280,10 +284,24 @@ export function SkillDetailPage() {
                       ) : null}
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => createTaskFromMilestone(milestone)}
+                    aria-label={`Create a project task from ${milestone.title}`}
+                    title="Create a project task"
+                    className="mt-1.5 grid size-7 place-items-center rounded-lg text-muted transition-colors hover:bg-soft hover:text-accent-ink"
+                  >
+                    <ListPlus className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                  </button>
                   <ActionMenu
                     label={`Actions for ${milestone.title}`}
                     triggerClassName="mt-1.5"
                     actions={[
+                      {
+                        label: 'Create task from milestone',
+                        icon: ListPlus,
+                        onSelect: () => createTaskFromMilestone(milestone),
+                      },
                       {
                         label: 'Edit milestone',
                         icon: PencilLine,

@@ -1,6 +1,6 @@
 # Loop — Project Status
 
-_Last updated: 2026-11-29 (Phase 2 complete)_
+_Last updated: 2026-11-29 (Phase 3 complete)_
 
 Loop is a personal daily workspace: **Study** (learning), **Money** (account book) and
 **Projects** (projects → tasks → subtasks), one shell and one module switcher.
@@ -15,7 +15,7 @@ Loop is a personal daily workspace: **Study** (learning), **Money** (account boo
 | --- | --- | --- |
 | 1 | Make Study real (persistence, derived skills, skill/milestone CRUD, goals) | ✅ Done |
 | 2 | Resource saving + Study screens (Bookmarks, Archive, Activity, Settings) | ✅ Done |
-| 3 | Cross-module links (money ↔ projects, project ↔ milestones, Home dashboard) | ⬜ Not started |
+| 3 | Cross-module links (money ↔ projects, project ↔ milestones, Home dashboard) | ✅ Done |
 | 4 | Money depth (loans, recurring, time field, reports wording) | ⬜ Not started |
 | 5 | Projects depth + polish (CRUD, backup/restore, boundaries, tests, responsive) | ⬜ Not started |
 
@@ -71,14 +71,52 @@ Loop is a personal daily workspace: **Study** (learning), **Money** (account boo
 - `ComingSoonPage` and the old `AddSkillDialog` are gone — no placeholder routes remain in
   Study.
 
+## Phase 3 — what was done
+
+### Money ↔ Projects
+- `MoneyEntry.projectId?` and `MoneyEntryDraft.projectId`: the money drawer has a
+  "Project (optional)" picker (from a read-only project list loaded by the money provider).
+- Transactions has a Project filter beside direction/method/period, included in the
+  "Clear" reset.
+- Each project card shows `₹X spent` next to its task counts (real spending only —
+  `expense` + `emi` + `fees`; loans, lending and investments are excluded).
+- Project board has a Money panel: total spend for the current view and the latest linked
+  entries (date, note, project, signed amount).
+
+### Milestones ↔ tasks
+- `ProjectTask.milestoneId?` and `TaskDraft.milestoneId`; the task composer has a
+  "Learning milestone (optional)" select listing study milestones by skill.
+- Skill detail milestones get a "Create a project task" icon button and a matching menu
+  action. It navigates to `/projects/board?newTask=<milestoneId>`, waits for project data,
+  then opens the task composer prefilled with the milestone title and link.
+- Linked tasks show a small "Learning" badge on board cards and list rows.
+- Completing a linked task (drag, tick, menu, or saving it as done) opens a prompt —
+  "Task done — tick the milestone too?" — with an accent-styled confirm that calls the
+  study milestone toggle.
+
+### Combined Home
+- Root `/` is now a cross-module Home: money this month (in / out / net), tasks due today
+  and overdue with project context, goal progress, and upcoming EMIs (projected from the
+  last EMI entry per label, within 45 days).
+- The Study dashboard moved to `/study`; the Study module nav and module switcher point
+  there. Home is reached through the Loop logo.
+- `HomeProvider` loads money and project data read-only; `useStudy` supplies goals/profile.
+
+### Architecture note
+- Money and Projects each keep their own provider and writer. Money reads projects via
+  `projectsApi` (for the picker/filter) and Projects reads money entries via `moneyApi`
+  (for spend), both read-only. There is no shared app store yet, so cross-module views
+  refresh when their provider remounts (navigating between modules).
+
 ## Verification
 
-- `npm run build` — passes (2,250 modules; 543.2 kB JS / 145.1 kB gzip; 51.1 kB CSS).
-- `npm run lint` — 0 errors, warnings only from pre-existing categories (render-time `Date`
-  reads in Money, `set-state-in-effect` in the three providers, static icon selection);
-  none suppressed and no new categories.
-- Not exercised in a browser this phase: the new screens, the drawer's URL detection and
-  free flag, archive delete/restore, settings saves, and a reload round-trip.
+- `npm run build` — passes (2,253 modules; 558.6 kB JS / 148.8 kB gzip; 51.3 kB CSS).
+- `npm run lint` — 0 errors, 25 warnings: the pre-existing categories plus one more
+  `set-state-in-effect` loader warning from `HomeProvider`, matching the three existing
+  providers. Nothing suppressed.
+- Not exercised in a browser this phase: project linking in the money drawer, the
+  Transactions project filter, project spend and the board Money panel, the
+  milestone → task flow, the completion prompt, and the new Home dashboard.
 
 ## Known issues / decisions to keep
 
@@ -96,10 +134,22 @@ Loop is a personal daily workspace: **Study** (learning), **Money** (account boo
    dialogs.
 9. Drag & drop is mouse-only; every board card has a menu fallback.
 10. No automated tests yet; money aggregation tests land in Phase 5.
+11. Cross-module data is loaded read-only per provider, so a spend total or money filter
+    only reflects changes after its provider remounts (navigate away and back).
+12. Project links are plain ids: renaming or deleting a project (Phase 5) will need to keep
+    money entries and task milestone links tidy.
+13. "Upcoming EMIs" is projected from the last EMI entry's day of month — there is no loan
+    schedule until Phase 4, and entries dated in the future are ignored.
+14. Home freezes "today" and the month range when it loads; a midnight or month rollover
+    needs a reload (same class of issue as the dashboard).
+15. "Create task from milestone" defaults to the first project; the composer can change it.
+16. The milestone prompt appears whenever a linked task is saved as done, even if it was
+    already done.
+17. Seeded money entries are not linked to projects, so project spend and the board Money
+    panel start empty — link an entry from the money drawer to see them fill in.
 
-## Next (Phase 3)
+## Next (Phase 4)
 
-Optional `projectId` on money entries with a project picker and Transactions filter; project
-card spend and a board "Money" panel; optional `milestoneId` on tasks with a
-"create task from milestone" action and completion prompt; and a combined Home dashboard at
-`/` with the Study dashboard moving to `/study`.
+A Loan entity and Loans screen (x of y EMIs paid, remaining, next due, "Mark EMI paid");
+monthly recurring entries with generate-when-due; an optional time field so Daily is
+chronological; and clearer "cash out vs spending" / "net vs savings rate" wording in Money.

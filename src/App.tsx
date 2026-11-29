@@ -4,6 +4,7 @@ import { ActivityPage } from './pages/ActivityPage'
 import { ArchivePage } from './pages/ArchivePage'
 import { BookmarksPage } from './pages/BookmarksPage'
 import { DashboardPage } from './pages/DashboardPage'
+import { HomePage } from './pages/HomePage'
 import { MyLearningPage } from './pages/MyLearningPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SkillDetailPage } from './pages/SkillDetailPage'
@@ -17,6 +18,7 @@ import { MoneyWeeklyPage } from './pages/money/MoneyWeeklyPage'
 import { ProjectBoardPage } from './pages/projects/ProjectBoardPage'
 import { ProjectsPage } from './pages/projects/ProjectsPage'
 import { ComposerProvider } from './store/ComposerProvider'
+import { HomeProvider } from './store/HomeProvider'
 import { MoneyProvider } from './store/MoneyProvider'
 import { ProjectsProvider } from './store/ProjectsProvider'
 import { StudyStoreProvider } from './store/StudyStoreProvider'
@@ -30,8 +32,11 @@ export default function App() {
           <ComposerProvider>
             <Routes>
               <Route element={<AppShell />}>
-                <Route index element={<DashboardPage />} />
+                <Route element={<HomeProvider />}>
+                  <Route index element={<HomePage />} />
+                </Route>
 
+                <Route path="study" element={<DashboardPage />} />
                 <Route path="learning" element={<MyLearningPage />} />
                 <Route path="skills" element={<SkillsPage />} />
                 <Route path="skills/:id" element={<SkillDetailPage />} />

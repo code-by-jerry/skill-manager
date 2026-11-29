@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { MoneyEntry } from '../data/money/types'
 import type {
   Project,
   ProjectDraft,
@@ -14,12 +15,16 @@ export interface TaskComposerState {
   taskId: string | null
   projectId: string | null
   status: TaskStatus
+  milestoneId: string | null
+  title: string | null
 }
 
 export interface ProjectsContextValue {
   status: ProjectsStatus
   projects: Project[]
   tasks: ProjectTask[]
+  /** Read-only money entries, so projects can show linked spend. */
+  entries: MoneyEntry[]
   composer: TaskComposerState
   reload: () => void
   saveTask: (draft: TaskDraft, taskId?: string) => void
@@ -27,7 +32,14 @@ export interface ProjectsContextValue {
   deleteTask: (taskId: string) => void
   toggleSubtask: (taskId: string, subtaskId: string) => void
   addProject: (draft: ProjectDraft) => void
-  openComposer: (options?: { taskId?: string; projectId?: string; status?: TaskStatus }) => void
+  openComposer: (options?: {
+    taskId?: string
+    projectId?: string
+    status?: TaskStatus
+    /** Prefills for "create task from milestone". */
+    milestoneId?: string
+    title?: string
+  }) => void
   closeComposer: () => void
 }
 
