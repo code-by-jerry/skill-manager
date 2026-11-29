@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'rea
 import { FirebaseConfigError } from './components/auth/FirebaseConfigError'
 import { AppShell } from './components/layout/AppShell'
 import { MoneyComposer } from './components/money/MoneyComposer'
+import { PwaUpdatePrompt } from './components/pwa/PwaUpdatePrompt'
 import { Card } from './components/ui/card'
 import { Skeleton } from './components/ui/skeleton'
 import { firebaseReady, missingFirebaseEnvKeys } from './lib/firebase'
@@ -13,6 +14,7 @@ import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { MyLearningPage } from './pages/MyLearningPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { SharePage } from './pages/SharePage'
 import { SkillDetailPage } from './pages/SkillDetailPage'
 import { SkillsPage } from './pages/SkillsPage'
 import { MoneyDailyPage } from './pages/money/MoneyDailyPage'
@@ -73,6 +75,7 @@ function RequireAuth() {
 export default function App() {
   return (
     <ThemeProvider>
+      <PwaUpdatePrompt />
       {!firebaseReady ? (
         <FirebaseConfigError missingKeys={missingFirebaseEnvKeys} />
       ) : (
@@ -95,6 +98,7 @@ export default function App() {
                   <Route path="archive" element={<ArchivePage />} />
                   <Route path="activity" element={<ActivityPage />} />
                   <Route path="settings" element={<SettingsPage />} />
+                  <Route path="share" element={<SharePage />} />
 
                   <Route path="money">
                     <Route index element={<MoneyOverviewPage />} />

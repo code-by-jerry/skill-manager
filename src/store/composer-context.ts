@@ -3,11 +3,20 @@ import type { ItemStatus } from '../data/types'
 
 export type NoticeTone = 'default' | 'error'
 
+export interface ComposerOpenOptions {
+  itemId?: string
+  status?: ItemStatus
+  title?: string
+  sourceUrl?: string
+}
+
 export interface ComposerContextValue {
   isOpen: boolean
   editingId: string | null
   defaultStatus: ItemStatus
-  openComposer: (options?: { itemId?: string; status?: ItemStatus }) => void
+  prefillTitle: string | null
+  prefillSourceUrl: string | null
+  openComposer: (options?: ComposerOpenOptions) => void
   closeComposer: () => void
   notify: (message: string, tone?: NoticeTone) => void
 }

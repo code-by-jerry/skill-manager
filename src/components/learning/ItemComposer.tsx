@@ -34,7 +34,15 @@ function Field({
 }
 
 export function ItemComposer() {
-  const { isOpen, editingId, defaultStatus, closeComposer, notify } = useComposer()
+  const {
+    isOpen,
+    editingId,
+    defaultStatus,
+    prefillTitle,
+    prefillSourceUrl,
+    closeComposer,
+    notify,
+  } = useComposer()
   const { items, dashboard, saveItem } = useStudy()
   const skills = dashboard?.skills ?? []
 
@@ -82,27 +90,29 @@ export function ItemComposer() {
       setDetected(detectSource(item?.sourceUrl ?? ''))
       setExpanded(true)
     } else {
+      const url = prefillSourceUrl ?? ''
+      const found = detectSource(url)
       setDraft({
-        title: '',
-        type: 'course',
+        title: prefillTitle ?? '',
+        type: found?.type ?? 'course',
         skillId: skills[0]?.id ?? '',
         status: defaultStatus,
         priority: 'medium',
         estimatedMinutes: 30,
         dueDate: null,
-        sourceUrl: '',
+        sourceUrl: url,
         notes: '',
         freeResource: false,
       })
-      setDetected(null)
-      setExpanded(false)
+      setDetected(found)
+      setExpanded(Boolean(url))
     }
 
     setError('')
     const focusTimer = window.setTimeout(() => titleRef.current?.focus(), 80)
     return () => window.clearTimeout(focusTimer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, editingId, defaultStatus])
+  }, [isOpen, editingId, defaultStatus, prefillTitle, prefillSourceUrl])
 
   useEffect(() => {
     if (!isOpen) return

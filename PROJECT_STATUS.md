@@ -1,12 +1,12 @@
 # Daily Jam — Project Status
 
-_Last updated: 2026-11-29 (Phase C complete)_
+_Last updated: 2026-11-29 (Phase D complete)_
 
-Daily Jam (formerly Loop) is a personal daily workspace: **Study** (learning), **Money** (account book) and
+Daily Jam is a personal daily workspace: **Study** (learning), **Money** (account book) and
 **Projects** (projects → tasks → subtasks), behind one shell and module switcher.
 
-- Stack: Vite `8.4.0`, React `19.3.1`, TypeScript `7.0.2`, Tailwind CSS `4.3.5`, react-router-dom `7.18.7`, lucide-react `1.82.0`, oxlint `1.95.0`, Firebase Auth + Cloud Firestore (`firebase`).
-- Data: **Study**, **Money**, and **Projects** all persist in Cloud Firestore under `users/{uid}/...` with `persistentLocalCache`. Only theme preference (`loop-theme`) remains in `localStorage` (plus a read-only browser import tool for the legacy `loop-*-v1` keys).
+- Stack: Vite `8.4.0`, React `19.3.1`, TypeScript `7.0.2`, Tailwind CSS `4.3.5`, react-router-dom `7.18.7`, lucide-react `1.82.0`, oxlint `1.95.0`, Firebase Auth + Cloud Firestore (`firebase`), `vite-plugin-pwa`.
+- Data: **Study**, **Money**, and **Projects** all persist in Cloud Firestore under `users/{uid}/...` with `persistentLocalCache`. Theme preference (`loop-theme`) remains in `localStorage`.
 - Run: `npm install` → `npm run dev`; checks: `npm run build`, `npm run lint`.
 
 ## Phase tracker (`ANTIGRAVITY_PLAN.md`)
@@ -15,26 +15,19 @@ Daily Jam (formerly Loop) is a personal daily workspace: **Study** (learning), *
 | --- | --- | --- |
 | **Phase A** | Audit actual state (`A1`); fix Phase 3 edge cases & make Study activity real (`A2`) | ✅ Done |
 | **Phase B** | Firebase project wiring, Google login, allowlist, Firestore rules | ✅ Done |
-| **Phase C** | Part 1: Money & Projects Firestore repositories, listeners, optimistic mutations | ✅ Done |
-| **Phase C** | Part 2: Study Firestore repository, Settings data tools & localStorage/JSON migration | ✅ Done |
-| **Phase D** | Deploy to Vercel; PWA basics | ⬜ Next |
-| **Phase E** | Money depth (loans/EMI, recurring, time field, copy fixes) | ⬜ Not started |
+| **Phase C** | Part 1 & Part 2: Money, Projects & Study on Firestore + Settings data tools | ✅ Done |
+| **Phase D** | Deploy to Vercel; PWA manifest, app-shell SW, reload prompt, `/share` target | ✅ Done |
+| **Phase E** | Money depth (loans/EMI, recurring, time field, copy fixes) | ⬜ Next |
 | **Phase F** | Projects depth + quality pass (tests, error boundary, mobile) | ⬜ Not started |
 
-## What was completed in Phase C, Part 2
+## What was completed in Phase D
 
-- **Study Firestore repository (`src/data/repository.ts`):**
-  - Replaced `localStorage` with Firestore collections under `users/{uid}/`: `learningItems`, `skills`, `milestones`, `goals`, `focusTasks`, `activityEvents`, and `meta/settings` (using entity `id` as document ID, `stripUndefined()`, and chunked `writeBatch` commits for `items.remove` and `skills.remove`).
-  - `buildDashboard()` derives week chart, heatmap, and streaks strictly from persisted `activityEvents` (no `dailyActivity` dependency).
-- **StudyStoreProvider & ToastProvider (`src/store/StudyStoreProvider.tsx`, `src/store/ToastProvider.tsx`):**
-  - Replaced `localStorage` save effects with 7 `onSnapshot` listeners (unsubscribed on unmount) and optimistic per-item mutations with rollback + error toast (`ToastProvider`) on failure.
-  - Derived `UserProfile` (`name`, `firstName`, `initials`, `email`) from the signed-in Firebase user and moved editable `role` into `UserSettings` (`meta/settings`).
-  - Removed all auto-seeding so new accounts start completely empty across every Study, Money, Projects, and Home view.
-- **Settings Data tools (`src/data/backup.ts`, `src/components/settings/DataToolsSection.tsx`, `src/pages/SettingsPage.tsx`):**
-  - **Load demo data** (tags seeded docs with `demo: true`, checks for existing data and requires extra confirmation if non-empty) and **Remove demo data** (queries `where('demo', '==', true)` across collections and deletes via chunked `writeBatch`).
-  - **Import data from this browser** (reads `loop-study-v1`, `loop-money-v1`, `loop-projects-v1`, validates shapes, flags untouched demo data, lets you select modules, uses original IDs for idempotency with progress indicator, preserves `localStorage`, and writes `meta/migration`).
-  - **Export all data (JSON)** and **Import from JSON backup** (validated, confirmed overwrite using original document IDs).
-  - **Clear all my data** behind typed `DELETE` confirmation using chunked `writeBatch` commits.
+- Added [`vercel.json`](vercel.json) SPA rewrite to `/index.html` while keeping `assets/`, `icons/`, `manifest.webmanifest`, `sw.js`, `workbox-*.js`, `registerSW.js`, and `favicon.svg` directly servable.
+- Added `vite-plugin-pwa` in [`vite.config.ts`](vite.config.ts) with `registerType: 'prompt'`, `devOptions.enabled: false`, app-shell precaching only (no Firestore or Firebase Auth caching), `Daily Jam` web manifest (`standalone`, `#f6f6f2` colors, 192×192, 512×512, and 512×512 maskable icons in [`public/icons/`](public/icons/)), and `share_target` pointing to `/share`.
+- Added `apple-touch-icon` and mobile-web-app meta tags in [`index.html`](index.html), plus [`src/vite-env.d.ts`](src/vite-env.d.ts).
+- Added [`src/components/pwa/PwaUpdatePrompt.tsx`](src/components/pwa/PwaUpdatePrompt.tsx) displaying a non-blocking `"New version available — Reload"` toast when a new service worker is waiting.
+- Added [`src/pages/SharePage.tsx`](src/pages/SharePage.tsx) at `/share` inside `RequireAuth`, preserving shared query params across login redirects and opening `ItemComposer` prefilled with the shared URL/title and source auto-detection.
+- Created [`DEPLOY.md`](DEPLOY.md) and updated [`README.md`](README.md).
 
 ## Known issues / decisions to keep
 
@@ -46,8 +39,8 @@ Daily Jam (formerly Loop) is a personal daily workspace: **Study** (learning), *
 
 ## Exact next step
 
-**PHASE D — Deploy (Vercel) and PWA** (do not start until the owner says `"next"`):
-1. Add `vercel.json` SPA rewrite (`/(.*) -> /index.html`).
-2. Deploy to Vercel with all `VITE_*` env variables configured, and add the Vercel domain to Firebase Console → Authentication → Settings → **Authorized domains**.
-3. Add PWA `manifest.webmanifest` (icons, `display: standalone`, tokens-based theme/background colors), service worker / offline app-shell caching, and optional `/share` target.
-4. Finalize `README.md` with deployment instructions.
+**PHASE E — Money depth** (do not start until the owner says `"next"`):
+1. `Loan` entity + Firestore repository (`users/{uid}/loans/{id}`) and `/money/loans` screen (`x of y EMIs paid`, remaining amount, next due date, progress bar).
+2. `"Mark EMI paid"` action creating a linked `emi` money entry (`loanId`) and incrementing/auto-closing the loan; wire Home `"Upcoming EMIs"` card to real loan data.
+3. Monthly recurring entries (`recurring` collection) with a `"Due now"` banner that generates entries on confirm.
+4. Optional `time` (`HH:mm`) field on money entries, chronological sorting in Daily and Transactions, and Money copy clarifications (`"cash out vs spending"`, `"net cash vs savings rate"`).
