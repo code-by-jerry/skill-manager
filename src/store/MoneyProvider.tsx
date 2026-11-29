@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
-import { MoneyComposer } from '../components/money/MoneyComposer'
 import { defaultMoneyWindowStart, moneyApi } from '../data/money/repository'
 import type { MoneyEntry } from '../data/money/types'
 import { useAuth } from './auth-context'
@@ -298,10 +297,5 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
     ],
   )
 
-  return (
-    <MoneyContext.Provider value={value}>
-      {children}
-      <MoneyComposer />
-    </MoneyContext.Provider>
-  )
+  return <MoneyContext.Provider value={value}>{children}</MoneyContext.Provider>
 }

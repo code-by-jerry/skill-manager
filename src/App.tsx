@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { FirebaseConfigError } from './components/auth/FirebaseConfigError'
 import { AppShell } from './components/layout/AppShell'
+import { MoneyComposer } from './components/money/MoneyComposer'
 import { Card } from './components/ui/card'
 import { Skeleton } from './components/ui/skeleton'
 import { firebaseReady, missingFirebaseEnvKeys } from './lib/firebase'
@@ -58,6 +59,7 @@ function RequireAuth() {
         <MoneyProvider>
           <ProjectsProvider>
             <Outlet />
+            <MoneyComposer />
           </ProjectsProvider>
         </MoneyProvider>
       </ComposerProvider>
