@@ -1,12 +1,17 @@
-import { ArrowLeft, Check, Info, Plus, Sparkles } from 'lucide-react'
-import { useMemo } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft, Check, Info, ListPlus, PencilLine, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { MilestoneDialog } from '../components/skills/MilestoneDialog'
+import { SkillDialog } from '../components/skills/SkillDialog'
+import { ActionMenu } from '../components/ui/action-menu'
 import { Badge } from '../components/ui/badge'
 import { Card, CardHeader } from '../components/ui/card'
+import { ConfirmDialog } from '../components/ui/confirm-dialog'
 import { EmptyState } from '../components/ui/empty-state'
 import { ProgressBar } from '../components/ui/progress'
 import { ProgressRing } from '../components/ui/progress-ring'
 import { Skeleton } from '../components/ui/skeleton'
+import type { Milestone, MilestoneDraft, SkillDraft } from '../data/types'
 import { cn } from '../lib/cn'
 import { formatDueDate, formatDuration, formatTargetDate } from '../lib/format'
 import { itemTypeMeta, statusMeta } from '../lib/item-meta'
@@ -16,8 +21,28 @@ import { useStudy } from '../store/study-context'
 
 export function SkillDetailPage() {
   const { id = '' } = useParams()
-  const { status, dashboard, items, milestones, activity, reload, toggleMilestone } = useStudy()
-  const { openComposer } = useComposer()
+  const navigate = useNavigate()
+  const {
+    status,
+    dashboard,
+    items,
+    milestones,
+    activity,
+    reload,
+    toggleMilestone,
+    saveSkill,
+    deleteSkill,
+    saveMilestone,
+    deleteMilestone,
+  } = useStudy()
+  const { openComposer, notify } = useComposer()
+  const [editingSkill, setEditingSkill] = useState(false)
+  const [confirmingSkill, setConfirmingSkill] = useState(false)
+  const [milestoneDialog, setMilestoneDialog] = useState<{
+    open: boolean
+    milestone: Milestone | null
+  }>({ open: false, milestone: null })
+  const [milestoneToDelete, setMilestoneToDelete] = useState<Milestone | null>(null)
 
   const skill = dashboard?.skills.find((entry) => entry.id === id) ?? null
   const summary = useMemo(
@@ -89,6 +114,29 @@ export function SkillDetailPage() {
   const maxMinutes = Math.max(60, ...weeks.map((week) => week.minutes))
   const weekTotal = weeks.reduce((total, week) => total + week.minutes, 0)
 
+  const handleSkillSave = (draft: SkillDraft) => {
+    saveSkill(draft, skill.id)
+    notify('Skill updated.')
+    setEditingSkill(false)
+  }
+
+  const handleSkillDelete = () => {
+    deleteSkill(skill.id)
+    notify('Skill deleted. Its items stay in My Learning as General.')
+    navigate('/skills')
+  }
+
+  const createTaskFromMilestone = (milestone: Milestone) => {
+    navigate(`/projects/board?newTask=${milestone.id}`)
+  }
+
+  const handleMilestoneSave = (draft: MilestoneDraft) => {
+    const milestoneId = milestoneDialog.milestone?.id
+    saveMilestone(skill.id, draft, milestoneId)
+    notify(milestoneId ? 'Milestone updated.' : 'Milestone added.')
+    setMilestoneDialog({ open: false, milestone: null })
+  }
+
   const linked = [...summary.items].sort((a, b) => {
     const order = { 'in-progress': 0, 'up-next': 1, completed: 2, archived: 3 }
     return order[a.status] - order[b.status]
@@ -122,13 +170,27 @@ export function SkillDetailPage() {
           </p>
         </div>
 
-        <ProgressRing
-          value={skill.progress}
-          label={`${skill.name} progress`}
-          size={84}
-          strokeWidth={5}
-          className="[&>span]:text-[13px]"
-        />
+        <div className="flex items-start gap-1.5">
+          <ProgressRing
+            value={skill.progress}
+            label={`${skill.name} progress`}
+            size={84}
+            strokeWidth={5}
+            className="[&>span]:text-[13px]"
+          />
+          <ActionMenu
+            label={`Actions for ${skill.name}`}
+            actions={[
+              { label: 'Edit skill', icon: PencilLine, onSelect: () => setEditingSkill(true) },
+              {
+                label: 'Delete skill',
+                icon: Trash2,
+                tone: 'danger',
+                onSelect: () => setConfirmingSkill(true),
+              },
+            ]}
+          />
+        </div>
       </header>
 
       <div className="mt-7 grid gap-4 sm:grid-cols-3">
@@ -164,6 +226,16 @@ export function SkillDetailPage() {
                 ? 'The small proofs that you are getting somewhere.'
                 : `${summary.milestonesDone} of ${skillMilestones.length} done — tick one when it's true.`
             }
+            action={
+              <button
+                type="button"
+                onClick={() => setMilestoneDialog({ open: true, milestone: null })}
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-line px-2.5 text-[11.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+              >
+                <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
+                Add milestone
+              </button>
+            }
           />
           {skillMilestones.length === 0 ? (
             <EmptyState
@@ -175,13 +247,16 @@ export function SkillDetailPage() {
           ) : (
             <ul className="px-3 pb-3 pt-2">
               {skillMilestones.map((milestone) => (
-                <li key={milestone.id}>
+                <li
+                  key={milestone.id}
+                  className="flex items-start gap-1 rounded-xl px-1 transition-colors duration-200 hover:bg-soft/60"
+                >
                   <button
                     type="button"
                     role="checkbox"
                     aria-checked={milestone.done}
                     onClick={() => toggleMilestone(milestone.id)}
-                    className="flex w-full items-start gap-2.5 rounded-xl px-2 py-2.5 text-left transition-colors duration-200 hover:bg-soft/60"
+                    className="flex min-w-0 flex-1 items-start gap-2.5 rounded-xl px-1 py-2.5 text-left"
                   >
                     <span
                       className={cn(
@@ -209,6 +284,37 @@ export function SkillDetailPage() {
                       ) : null}
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => createTaskFromMilestone(milestone)}
+                    aria-label={`Create a project task from ${milestone.title}`}
+                    title="Create a project task"
+                    className="mt-1.5 grid size-7 place-items-center rounded-lg text-muted transition-colors hover:bg-soft hover:text-accent-ink"
+                  >
+                    <ListPlus className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                  </button>
+                  <ActionMenu
+                    label={`Actions for ${milestone.title}`}
+                    triggerClassName="mt-1.5"
+                    actions={[
+                      {
+                        label: 'Create task from milestone',
+                        icon: ListPlus,
+                        onSelect: () => createTaskFromMilestone(milestone),
+                      },
+                      {
+                        label: 'Edit milestone',
+                        icon: PencilLine,
+                        onSelect: () => setMilestoneDialog({ open: true, milestone }),
+                      },
+                      {
+                        label: 'Delete milestone',
+                        icon: Trash2,
+                        tone: 'danger',
+                        onSelect: () => setMilestoneToDelete(milestone),
+                      },
+                    ]}
+                  />
                 </li>
               ))}
             </ul>
@@ -318,6 +424,48 @@ export function SkillDetailPage() {
           </ul>
         )}
       </Card>
+
+      {editingSkill ? (
+        <SkillDialog
+          skill={skill}
+          onClose={() => setEditingSkill(false)}
+          onSave={handleSkillSave}
+        />
+      ) : null}
+
+      {confirmingSkill ? (
+        <ConfirmDialog
+          title="Delete this skill?"
+          description={`"${skill.name}" and its ${skillMilestones.length} ${
+            skillMilestones.length === 1 ? 'milestone' : 'milestones'
+          } will be removed. Its ${summary.items.length} linked ${
+            summary.items.length === 1 ? 'item stays' : 'items stay'
+          } in My Learning and show as General.`}
+          onConfirm={handleSkillDelete}
+          onCancel={() => setConfirmingSkill(false)}
+        />
+      ) : null}
+
+      {milestoneDialog.open ? (
+        <MilestoneDialog
+          milestone={milestoneDialog.milestone ?? undefined}
+          onClose={() => setMilestoneDialog({ open: false, milestone: null })}
+          onSave={handleMilestoneSave}
+        />
+      ) : null}
+
+      {milestoneToDelete ? (
+        <ConfirmDialog
+          title="Delete this milestone?"
+          description={`"${milestoneToDelete.title}" will be removed from ${skill.name}.`}
+          onConfirm={() => {
+            deleteMilestone(milestoneToDelete.id)
+            notify('Milestone deleted.')
+            setMilestoneToDelete(null)
+          }}
+          onCancel={() => setMilestoneToDelete(null)}
+        />
+      ) : null}
     </div>
   )
 }

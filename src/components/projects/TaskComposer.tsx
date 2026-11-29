@@ -1,10 +1,11 @@
 import { Plus, X } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Subtask, TaskDraft, TaskPriority, TaskStatus } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
 import { taskColumns, taskPriorityMeta, taskStatusMeta } from '../../lib/projects/meta'
 import { useComposer } from '../../store/composer-context'
 import { useProjects } from '../../store/projects-context'
+import { useStudy } from '../../store/study-context'
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
@@ -24,9 +25,14 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor: string; c
 
 export function TaskComposer() {
   const { composer, projects, tasks, closeComposer, saveTask } = useProjects()
+  const { dashboard, milestones } = useStudy()
   const { notify } = useComposer()
 
   const editing = composer.taskId ? tasks.find((task) => task.id === composer.taskId) ?? null : null
+  const skillNames = useMemo(
+    () => new Map((dashboard?.skills ?? []).map((skill) => [skill.id, skill.name])),
+    [dashboard],
+  )
 
   const [draft, setDraft] = useState<TaskDraft>({
     projectId: '',
@@ -36,6 +42,7 @@ export function TaskComposer() {
     priority: 'medium',
     dueDate: null,
     subtasks: [],
+    milestoneId: '',
   })
   const [error, setError] = useState('')
   const [subtaskTitle, setSubtaskTitle] = useState('')
@@ -55,16 +62,18 @@ export function TaskComposer() {
         priority: task?.priority ?? 'medium',
         dueDate: task?.dueDate ?? null,
         subtasks: task?.subtasks ?? [],
+        milestoneId: task?.milestoneId ?? '',
       })
     } else {
       setDraft({
         projectId: composer.projectId ?? projects[0]?.id ?? '',
-        title: '',
+        title: composer.title ?? '',
         notes: '',
         status: composer.status,
         priority: 'medium',
         dueDate: null,
         subtasks: [],
+        milestoneId: composer.milestoneId ?? '',
       })
     }
 
@@ -73,7 +82,14 @@ export function TaskComposer() {
     const focusTimer = window.setTimeout(() => titleRef.current?.focus(), 90)
     return () => window.clearTimeout(focusTimer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [composer.open, composer.taskId, composer.projectId, composer.status])
+  }, [
+    composer.open,
+    composer.taskId,
+    composer.projectId,
+    composer.status,
+    composer.milestoneId,
+    composer.title,
+  ])
 
   useEffect(() => {
     if (!composer.open) return
@@ -256,6 +272,29 @@ export function TaskComposer() {
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div className="mt-3.5">
+              <Field label="Learning milestone (optional)" htmlFor="task-milestone">
+                <select
+                  id="task-milestone"
+                  value={draft.milestoneId}
+                  onChange={(event) => patch({ milestoneId: event.target.value })}
+                  className={fieldClass}
+                >
+                  <option value="">No milestone</option>
+                  {milestones.map((milestone) => (
+                    <option key={milestone.id} value={milestone.id}>
+                      {skillNames.get(milestone.skillId) ?? 'Study'} — {milestone.title}
+                      {milestone.done ? ' (done)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
+                Linking a milestone puts a Learning badge on the task and offers to tick it when
+                the task is done.
+              </p>
             </div>
 
             <div className="mt-3.5">

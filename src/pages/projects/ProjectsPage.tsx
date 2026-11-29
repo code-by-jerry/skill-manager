@@ -9,6 +9,8 @@ import { ProgressBar } from '../../components/ui/progress'
 import { Skeleton } from '../../components/ui/skeleton'
 import type { ProjectDraft } from '../../data/projects/types'
 import { formatDueDate, formatTargetDate } from '../../lib/format'
+import { formatMoney } from '../../lib/money/format'
+import { totalsFor } from '../../lib/money/aggregate'
 import { cn } from '../../lib/cn'
 import {
   isOverdue,
@@ -20,7 +22,8 @@ import { useComposer } from '../../store/composer-context'
 import { useProjects } from '../../store/projects-context'
 
 export function ProjectsPage() {
-  const { status, projects, tasks, reload, addProject, moveTask, openComposer } = useProjects()
+  const { status, projects, tasks, entries, reload, addProject, moveTask, openComposer } =
+    useProjects()
   const { notify } = useComposer()
   const [adding, setAdding] = useState(false)
 
@@ -144,6 +147,7 @@ export function ProjectsPage() {
             const progress = projectProgress(projectTasks)
             const color = projectColorStyles[project.color]
             const open = projectTasks.filter((task) => task.status !== 'done').length
+            const spend = totalsFor(entries.filter((entry) => entry.projectId === project.id)).expense
 
             return (
               <Link
@@ -177,6 +181,7 @@ export function ProjectsPage() {
                   <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-muted">
                     <span>
                       {progress.done}/{progress.total} tasks done
+                      {spend > 0 ? ` · ${formatMoney(spend)} spent` : ''}
                     </span>
                     <span>{open} open</span>
                   </div>

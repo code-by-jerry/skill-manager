@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { MoneyComposer } from '../components/money/MoneyComposer'
 import { moneyApi } from '../data/money/repository'
+import { projectsApi } from '../data/projects/repository'
+import type { Project } from '../data/projects/types'
 import type {
   MoneyComposerOptions,
   MoneyComposerState,
@@ -20,13 +22,18 @@ const closedState: MoneyComposerState = {
 
 export function MoneyProvider() {
   const [entries, setEntries] = useState<MoneyContextValue['entries']>([])
+  const [projects, setProjects] = useState<Project[]>([])
   const [status, setStatus] = useState<MoneyStatus>('loading')
   const [composer, setComposer] = useState<MoneyComposerState>(closedState)
 
   const load = useCallback(async () => {
     try {
-      const loaded = await moneyApi.getEntries()
+      const [loaded, projectData] = await Promise.all([
+        moneyApi.getEntries(),
+        projectsApi.getData(),
+      ])
       setEntries(loaded)
+      setProjects(projectData.projects)
       setStatus('ready')
     } catch {
       setStatus('error')
@@ -73,6 +80,7 @@ export function MoneyProvider() {
       amount: Math.max(1, Math.round(draft.amount)),
       note: draft.note.trim() || undefined,
       person: draft.person.trim() || undefined,
+      projectId: draft.projectId || undefined,
       createdAt: new Date().toISOString(),
     }
 
@@ -96,6 +104,7 @@ export function MoneyProvider() {
                 amount: Math.max(1, Math.round(draft.amount)),
                 note: draft.note.trim() || undefined,
                 person: draft.person.trim() || undefined,
+                projectId: draft.projectId || undefined,
               }
             : entry,
         )
@@ -136,6 +145,7 @@ export function MoneyProvider() {
     () => ({
       status,
       entries,
+      projects,
       reload,
       addEntry,
       updateEntry,
@@ -147,6 +157,7 @@ export function MoneyProvider() {
     [
       status,
       entries,
+      projects,
       reload,
       addEntry,
       updateEntry,

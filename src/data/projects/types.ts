@@ -33,6 +33,8 @@ export interface ProjectTask {
   createdAt: string
   completedAt: string | null
   subtasks: Subtask[]
+  /** Optional link to a Study milestone this task is practice for. */
+  milestoneId?: string
 }
 
 export interface TaskDraft {
@@ -43,6 +45,8 @@ export interface TaskDraft {
   priority: TaskPriority
   dueDate: string | null
   subtasks: Subtask[]
+  /** Empty string means "no milestone". */
+  milestoneId: string
 }
 
 export interface ProjectDraft {

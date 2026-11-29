@@ -51,6 +51,8 @@ export interface MoneyEntry {
   note?: string
   /** Who the money moved to or from, for lend / borrow / loan. */
   person?: string
+  /** Optional link to a project, for project spend. */
+  projectId?: string
   createdAt: string
 }
 
@@ -63,6 +65,8 @@ export interface MoneyEntryDraft {
   amount: number
   note: string
   person: string
+  /** Empty string means "no project". */
+  projectId: string
 }
 
 export type MoneyKindGroup = 'income' | 'expense' | 'receivable' | 'payable' | 'transfer'

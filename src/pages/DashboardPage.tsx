@@ -3,6 +3,7 @@ import { ActivityHeatmap } from '../components/dashboard/ActivityHeatmap'
 import { BookmarkedList } from '../components/dashboard/BookmarkedList'
 import { ContinueLearning } from '../components/dashboard/ContinueLearning'
 import { DashboardSkeleton } from '../components/dashboard/DashboardSkeleton'
+import { GoalsSection } from '../components/dashboard/GoalsSection'
 import { SkillsSnapshot } from '../components/dashboard/SkillsSnapshot'
 import { StatCards } from '../components/dashboard/StatCards'
 import { TodaysFocus } from '../components/dashboard/TodaysFocus'
@@ -52,6 +53,7 @@ export function DashboardPage() {
     continueLearning,
     skills,
     topSkills,
+    goals,
     bookmarks,
   } = dashboard
 
@@ -107,6 +109,8 @@ export function DashboardPage() {
           </div>
           <SkillsSnapshot skills={topSkills} />
         </div>
+
+        <GoalsSection goals={goals} skills={skills} />
 
         <ActivityHeatmap heatmap={heatmap} />
 

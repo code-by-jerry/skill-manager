@@ -40,9 +40,9 @@ export const modules: WorkspaceModule[] = [
     id: 'study',
     label: 'Study',
     tagline: 'Study & upskilling',
-    base: '/',
+    base: '/study',
     items: [
-      { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/study', label: 'Dashboard', icon: LayoutDashboard, end: true },
       { to: '/learning', label: 'My Learning', icon: Library, countKey: 'learning' },
       { to: '/skills', label: 'Skills', icon: Sparkles },
       { to: '/bookmarks', label: 'Bookmarks', icon: Bookmark, countKey: 'bookmarks' },

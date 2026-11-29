@@ -6,6 +6,7 @@ import type {
   LearningItem,
   Milestone,
   Skill,
+  StudyGoal,
   UserProfile,
   UserSettings,
 } from './types'
@@ -93,6 +94,24 @@ export const skills: Skill[] = [
   },
 ]
 
+/** Role-level outcomes. Goals group skills; progress is derived at read time. */
+export const goals: StudyGoal[] = [
+  {
+    id: 'goal-fullstack',
+    title: 'Full-stack Developer',
+    description: 'Ship features end to end — data model, API and interface — without waiting on someone else.',
+    targetDate: '2027-06-30',
+    skillIds: ['python', 'sql', 'system-design', 'dsa'],
+  },
+  {
+    id: 'goal-design-literate',
+    title: 'Design-literate engineer',
+    description: 'Hold my own in product and design conversations, and present clearly in English.',
+    targetDate: '2027-03-31',
+    skillIds: ['design', 'english'],
+  },
+]
+
 type ItemSeed = Pick<LearningItem, 'id' | 'title' | 'type' | 'skillId' | 'status'> &
   Partial<LearningItem>
 
@@ -110,6 +129,7 @@ const item = (seed: ItemSeed): LearningItem => ({
   bookmarked: false,
   bookmarkedAt: null,
   bookmarkNote: undefined,
+  freeResource: false,
   ...seed,
 })
 
@@ -122,6 +142,7 @@ export const learningItems: LearningItem[] = [
     status: 'in-progress',
     progress: 65,
     sourceUrl: 'https://cs50.harvard.edu/python/2022/weeks/7/',
+    freeResource: true,
     notes: 're.match vs re.search still trips me up. Rewatch the lookahead segment.',
     priority: 'high',
     dueDate: daysAhead(5),
@@ -182,6 +203,7 @@ export const learningItems: LearningItem[] = [
     progress: 100,
     sourceUrl: 'https://sqlbolt.com/',
     priority: 'low',
+    freeResource: true,
     estimatedMinutes: 90,
     timeSpentMinutes: 105,
     createdAt: daysAgo(40),
@@ -311,6 +333,7 @@ export const learningItems: LearningItem[] = [
     status: 'completed',
     progress: 100,
     sourceUrl: 'https://www.bbc.co.uk/learningenglish/english/features/6-minute-english',
+    freeResource: true,
     priority: 'low',
     estimatedMinutes: 20,
     timeSpentMinutes: 25,
@@ -366,6 +389,7 @@ export const learningItems: LearningItem[] = [
     status: 'completed',
     progress: 100,
     sourceUrl: 'https://www.bigocheatsheet.com/',
+    freeResource: true,
     priority: 'low',
     estimatedMinutes: 20,
     timeSpentMinutes: 25,

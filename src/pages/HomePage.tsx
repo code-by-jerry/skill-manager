@@ -1,0 +1,350 @@
+import { ArrowUpRight, CalendarDays, Flame, ListChecks, Receipt, Target } from 'lucide-react'
+import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import { MoneyStat } from '../components/money/MoneyStat'
+import { Badge } from '../components/ui/badge'
+import { Card, CardHeader } from '../components/ui/card'
+import { EmptyState } from '../components/ui/empty-state'
+import { ProgressBar } from '../components/ui/progress'
+import { Skeleton } from '../components/ui/skeleton'
+import type { ProjectTask } from '../data/projects/types'
+import { cn } from '../lib/cn'
+import { addMonths, parseISODate, startOfMonth } from '../lib/date'
+import { formatDueDate, formatLongDate, formatShortDate, greetingFor } from '../lib/format'
+import { inRange, totalsFor, upcomingEmis } from '../lib/money/aggregate'
+import { formatMoney } from '../lib/money/format'
+import { projectColorStyles } from '../lib/projects/meta'
+import { useHome } from '../store/home-context'
+import { useStudy } from '../store/study-context'
+
+function dueText(daysAway: number) {
+  if (daysAway <= 0) return 'due today'
+  if (daysAway === 1) return 'due tomorrow'
+  return `in ${daysAway} days`
+}
+
+export function HomePage() {
+  const { status, today, entries, projects, tasks, reload } = useHome()
+  const { dashboard } = useStudy()
+
+  const monthTotals = useMemo(() => {
+    if (!today) return null
+    const start = startOfMonth(parseISODate(today))
+    return totalsFor(inRange(entries, start, addMonths(start, 1)))
+  }, [entries, today])
+
+  const emis = useMemo(() => upcomingEmis(entries), [entries])
+
+  const projectById = useMemo(
+    () => new Map(projects.map((project) => [project.id, project])),
+    [projects],
+  )
+
+  const dueToday = useMemo(
+    () =>
+      tasks.filter(
+        (task) => task.status !== 'done' && task.dueDate !== null && task.dueDate === today,
+      ),
+    [tasks, today],
+  )
+
+  const overdue = useMemo(
+    () =>
+      tasks.filter(
+        (task) => task.status !== 'done' && task.dueDate !== null && task.dueDate < today,
+      ),
+    [tasks, today],
+  )
+
+  const attentionTasks: ProjectTask[] = useMemo(
+    () => [...overdue, ...dueToday].sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '')).slice(0, 6),
+    [overdue, dueToday],
+  )
+
+  if (!dashboard || (status === 'loading' && entries.length === 0)) {
+    return (
+      <div className="animate-fade">
+        <Skeleton className="h-3 w-36" />
+        <Skeleton className="mt-3 h-9 w-64 max-w-full" />
+        <Skeleton className="mt-3 h-3 w-80 max-w-full" />
+        <div className="mt-7 grid gap-3 sm:grid-cols-3 sm:gap-4">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <Skeleton key={index} className="h-24 rounded-card" />
+          ))}
+        </div>
+        <div className="mt-4 grid gap-4 sm:mt-5 lg:grid-cols-2">
+          <Skeleton className="h-56 rounded-card" />
+          <Skeleton className="h-56 rounded-card" />
+        </div>
+      </div>
+    )
+  }
+
+  if (status === 'error' && entries.length === 0) {
+    return (
+      <Card className="mx-auto mt-8 max-w-md p-8 text-center sm:mt-16">
+        <h2 className="text-[16px] font-semibold tracking-[-0.01em]">Home didn&apos;t load</h2>
+        <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
+          Money and projects live in this browser. Nothing is lost — try once more.
+        </p>
+        <button
+          type="button"
+          onClick={reload}
+          className="mt-5 inline-flex h-9 items-center justify-center rounded-xl bg-accent px-4 text-[13px] font-medium text-white transition-colors duration-200 hover:bg-accent-hover dark:text-[#15132e]"
+        >
+          Try again
+        </button>
+      </Card>
+    )
+  }
+
+  const profile = dashboard.profile
+  const goals = dashboard.goals
+  const attention = overdue.length + dueToday.length
+
+  return (
+    <div className="animate-rise">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 text-[12px] font-medium text-muted">
+            <CalendarDays className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+            <span>{formatLongDate()}</span>
+          </div>
+          <h1 className="mt-2.5 text-[28px] font-semibold leading-[1.1] tracking-[-0.035em] sm:text-[34px]">
+            {greetingFor()}, {profile.firstName}.
+          </h1>
+          <p className="mt-2 max-w-lg text-[13.5px] leading-relaxed text-ink-soft">
+            {attention === 0
+              ? 'Nothing is on fire today — money, tasks and goals are all where you left them.'
+              : `${attention} ${attention === 1 ? 'task needs' : 'tasks need'} attention today, and money is moving as usual.`}
+          </p>
+        </div>
+
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 shadow-card">
+          <Flame className="size-3.5 text-warning" strokeWidth={2} aria-hidden="true" />
+          <span className="text-[12px] font-medium text-ink-soft">
+            {dashboard.stats.streakDays}-day streak
+          </span>
+        </div>
+      </header>
+
+      <div className="mt-7 space-y-4 sm:mt-9 sm:space-y-5">
+        <section>
+          <div className="flex items-baseline justify-between gap-3 pb-2">
+            <h2 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Money this month
+            </h2>
+            <Link
+              to="/money"
+              className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted transition-colors hover:text-accent-ink"
+            >
+              Open Money
+              <ArrowUpRight className="size-3" aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            <MoneyStat
+              label="Money in"
+              value={formatMoney(monthTotals?.in ?? 0)}
+              note="this month"
+              tone="success"
+            />
+            <MoneyStat
+              label="Money out"
+              value={formatMoney(monthTotals?.out ?? 0)}
+              note="this month"
+              tone="danger"
+            />
+            <div className="col-span-2 sm:col-span-1">
+              <MoneyStat
+                label="Net"
+                value={formatMoney(monthTotals?.net ?? 0)}
+                note={`${Math.round((monthTotals?.savingsRate ?? 0) * 100)}% of income kept`}
+                tone={(monthTotals?.net ?? 0) >= 0 ? 'success' : 'danger'}
+              />
+            </div>
+          </div>
+        </section>
+
+        <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
+          <Card className="flex flex-col">
+            <CardHeader
+              title="Due today & overdue"
+              description={
+                attention === 0
+                  ? 'Clear. Nothing has a date that matters today.'
+                  : `${overdue.length} overdue · ${dueToday.length} due today.`
+              }
+              action={
+                <Link
+                  to="/projects/board"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-1 text-[11.5px] font-medium text-muted transition-colors hover:text-accent-ink"
+                >
+                  Board
+                  <ArrowUpRight className="size-3" aria-hidden="true" />
+                </Link>
+              }
+            />
+
+            {attentionTasks.length === 0 ? (
+              <EmptyState
+                icon={ListChecks}
+                title="Nothing due today"
+                description="Tasks with a date show up here — everything else waits on the board."
+                className="flex-1 py-8"
+              />
+            ) : (
+              <ul className="px-3 pb-3 pt-2">
+                {attentionTasks.map((task) => {
+                  const project = projectById.get(task.projectId)
+                  const color = project ? projectColorStyles[project.color] : null
+                  const late = task.dueDate !== null && task.dueDate < today
+
+                  return (
+                    <li key={task.id}>
+                      <Link
+                        to={`/projects/board?project=${task.projectId}`}
+                        className="flex items-start gap-2.5 rounded-xl px-2 py-2 transition-colors hover:bg-soft/60"
+                      >
+                        <span
+                          className={cn(
+                            'mt-1.5 size-1.5 shrink-0 rounded-full',
+                            color?.dot ?? 'bg-muted',
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[12.5px] font-medium text-ink">
+                            {task.title}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[10.5px] text-muted">
+                            {project?.name ?? 'No project'}
+                          </span>
+                        </span>
+                        <span
+                          className={cn(
+                            'shrink-0 text-[10.5px]',
+                            late ? 'font-medium text-danger' : 'text-muted',
+                          )}
+                        >
+                          {task.dueDate === today ? 'Today' : formatDueDate(task.dueDate)}
+                        </span>
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </Card>
+
+          <Card className="flex flex-col">
+            <CardHeader
+              title="Upcoming EMIs"
+              description="Projected from your last EMI entries."
+              action={
+                <Link
+                  to="/money/transactions"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-1 text-[11.5px] font-medium text-muted transition-colors hover:text-accent-ink"
+                >
+                  Entries
+                  <ArrowUpRight className="size-3" aria-hidden="true" />
+                </Link>
+              }
+            />
+
+            {emis.length === 0 ? (
+              <EmptyState
+                icon={Receipt}
+                title="No EMIs coming up"
+                description="Add an EMI entry in Money and the next one will be projected here."
+                className="flex-1 py-8"
+              />
+            ) : (
+              <ul className="px-3 pb-3 pt-2">
+                {emis.map((emi) => (
+                  <li
+                    key={`${emi.label}-${emi.dueDate}`}
+                    className="flex items-center gap-3 rounded-xl px-2 py-2"
+                  >
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-muted">
+                      <Receipt className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-medium text-ink">
+                        {emi.label}
+                      </span>
+                      <span className="mt-0.5 block text-[10.5px] text-muted">
+                        {formatShortDate(emi.dueDate)} · {dueText(emi.daysAway)}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      {emi.daysAway <= 3 ? <Badge tone="warning">Soon</Badge> : null}
+                      <span className="text-[12px] font-semibold tabular-nums text-ink">
+                        {formatMoney(emi.amount)}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        <Card>
+          <CardHeader
+            title="Goal progress"
+            description="What the study hours are actually for."
+            action={
+              <Link
+                to="/study"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-1 text-[11.5px] font-medium text-muted transition-colors hover:text-accent-ink"
+              >
+                Study
+                <ArrowUpRight className="size-3" aria-hidden="true" />
+              </Link>
+            }
+          />
+
+          {goals.length === 0 ? (
+            <EmptyState
+              icon={Target}
+              title="No goals yet"
+              description="Name the role you're working toward on the Study dashboard."
+              className="py-8"
+            />
+          ) : (
+            <ul className="grid gap-4 px-5 pb-5 pt-3 md:grid-cols-2">
+              {goals.map((goal) => (
+                <li key={goal.id}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-[12.5px] font-medium text-ink">
+                      {goal.title}
+                    </span>
+                    <span className="shrink-0 text-[11px] tabular-nums text-muted">
+                      {goal.progress}%
+                    </span>
+                  </div>
+                  <ProgressBar
+                    value={goal.progress}
+                    size="sm"
+                    className="mt-1.5"
+                    label={`${goal.title} progress`}
+                  />
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[10.5px] text-muted">
+                    <span>
+                      {goal.skills.length} {goal.skills.length === 1 ? 'skill' : 'skills'}
+                    </span>
+                    <span className="tabular-nums">
+                      {goal.milestonesDone}/{goal.milestonesTotal} milestones
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </div>
+  )
+}

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { TaskComposer } from '../components/projects/TaskComposer'
+import { ConfirmDialog } from '../components/ui/confirm-dialog'
+import { moneyApi } from '../data/money/repository'
+import type { MoneyEntry } from '../data/money/types'
 import { projectsApi } from '../data/projects/repository'
 import type { Project, ProjectDraft, ProjectTask, TaskStatus } from '../data/projects/types'
 import { toISODate } from '../lib/date'
@@ -10,6 +13,7 @@ import type {
   TaskComposerState,
 } from './projects-context'
 import { ProjectsContext } from './projects-context'
+import { useStudy } from './study-context'
 
 const today = () => toISODate(new Date())
 
@@ -18,19 +22,31 @@ const closedComposer: TaskComposerState = {
   taskId: null,
   projectId: null,
   status: 'todo',
+  milestoneId: null,
+  title: null,
 }
 
 export function ProjectsProvider() {
   const [projects, setProjects] = useState<Project[]>([])
   const [tasks, setTasks] = useState<ProjectTask[]>([])
+  const [entries, setEntries] = useState<MoneyEntry[]>([])
   const [status, setStatus] = useState<ProjectsStatus>('loading')
   const [composer, setComposer] = useState<TaskComposerState>(closedComposer)
+  const [milestonePrompt, setMilestonePrompt] = useState<{
+    milestoneId: string
+    taskTitle: string
+  } | null>(null)
+  const { milestones, toggleMilestone } = useStudy()
 
   const load = useCallback(async () => {
     try {
-      const data = await projectsApi.getData()
+      const [data, moneyEntries] = await Promise.all([
+        projectsApi.getData(),
+        moneyApi.getEntries(),
+      ])
       setProjects(data.projects)
       setTasks(data.tasks)
+      setEntries(moneyEntries)
       setStatus('ready')
     } catch {
       setStatus('error')
@@ -57,6 +73,8 @@ export function ProjectsProvider() {
       taskId: options?.taskId ?? null,
       projectId: options?.projectId ?? null,
       status: options?.status ?? 'todo',
+      milestoneId: options?.milestoneId ?? null,
+      title: options?.title ?? null,
     })
   }, [])
 
@@ -64,52 +82,79 @@ export function ProjectsProvider() {
     setComposer((current) => ({ ...current, open: false }))
   }, [])
 
-  const saveTask = useCallback<ProjectsContextValue['saveTask']>((draft, taskId) => {
-    const title = draft.title.trim()
-    if (!title) return
+  /** Only ask when the milestone exists and is still open. */
+  const promptForMilestone = useCallback(
+    (milestoneId: string | undefined, taskTitle: string) => {
+      if (!milestoneId) return
+      const milestone = milestones.find((entry) => entry.id === milestoneId)
+      if (milestone && !milestone.done) {
+        setMilestonePrompt({ milestoneId, taskTitle })
+      }
+    },
+    [milestones],
+  )
 
-    if (taskId) {
+  const saveTask = useCallback<ProjectsContextValue['saveTask']>(
+    (draft, taskId) => {
+      const title = draft.title.trim()
+      if (!title) return
+
+      const milestoneId = draft.milestoneId.trim() || undefined
+      const details = {
+        ...draft,
+        title,
+        milestoneId,
+        notes: draft.notes.trim() || undefined,
+      }
+
+      if (taskId) {
+        setTasks((current) =>
+          current.map((task) =>
+            task.id === taskId
+              ? {
+                  ...task,
+                  ...details,
+                  completedAt: draft.status === 'done' ? (task.completedAt ?? today()) : null,
+                }
+              : task,
+          ),
+        )
+      } else {
+        const created: ProjectTask = {
+          id: `task-${Date.now().toString(36)}`,
+          ...details,
+          createdAt: today(),
+          completedAt: draft.status === 'done' ? today() : null,
+        }
+
+        setTasks((current) => [created, ...current])
+      }
+
+      if (draft.status === 'done') promptForMilestone(milestoneId, title)
+    },
+    [promptForMilestone],
+  )
+
+  const moveTask = useCallback(
+    (taskId: string, next: TaskStatus) => {
+      const task = tasks.find((entry) => entry.id === taskId)
+
       setTasks((current) =>
-        current.map((task) =>
-          task.id === taskId
+        current.map((entry) =>
+          entry.id === taskId
             ? {
-                ...task,
-                ...draft,
-                title,
-                notes: draft.notes.trim() || undefined,
-                completedAt: draft.status === 'done' ? (task.completedAt ?? today()) : null,
+                ...entry,
+                status: next,
+                completedAt: next === 'done' ? (entry.completedAt ?? today()) : null,
               }
-            : task,
+            : entry,
         ),
       )
-      return
-    }
 
-    const created: ProjectTask = {
-      id: `task-${Date.now().toString(36)}`,
-      ...draft,
-      title,
-      notes: draft.notes.trim() || undefined,
-      createdAt: today(),
-      completedAt: draft.status === 'done' ? today() : null,
-    }
-
-    setTasks((current) => [created, ...current])
-  }, [])
-
-  const moveTask = useCallback((taskId: string, next: TaskStatus) => {
-    setTasks((current) =>
-      current.map((task) =>
-        task.id === taskId
-          ? {
-              ...task,
-              status: next,
-              completedAt: next === 'done' ? (task.completedAt ?? today()) : null,
-            }
-          : task,
-      ),
-    )
-  }, [])
+      if (next === 'done' && task) promptForMilestone(task.milestoneId, task.title)
+    },
+    [tasks, promptForMilestone],
+  )
 
   const deleteTask = useCallback((taskId: string) => {
     setTasks((current) => current.filter((task) => task.id !== taskId))
@@ -194,6 +239,7 @@ export function ProjectsProvider() {
       status,
       projects,
       tasks,
+      entries,
       composer,
       reload,
       saveTask,
@@ -208,6 +254,7 @@ export function ProjectsProvider() {
       status,
       projects,
       tasks,
+      entries,
       composer,
       reload,
       saveTask,
@@ -220,10 +267,31 @@ export function ProjectsProvider() {
     ],
   )
 
+  const promptMilestone = milestonePrompt
+    ? milestones.find((milestone) => milestone.id === milestonePrompt.milestoneId)
+    : null
+
   return (
     <ProjectsContext.Provider value={value}>
       <Outlet />
       <TaskComposer />
+
+      {milestonePrompt ? (
+        <ConfirmDialog
+          title="Task done — tick the milestone too?"
+          description={`"${milestonePrompt.taskTitle}" is linked to the study milestone "${
+            promptMilestone?.title ?? 'this milestone'
+          }". Mark it complete in Study?`}
+          confirmLabel="Mark milestone done"
+          confirmTone="accent"
+          cancelLabel="Not yet"
+          onConfirm={() => {
+            toggleMilestone(milestonePrompt.milestoneId)
+            setMilestonePrompt(null)
+          }}
+          onCancel={() => setMilestonePrompt(null)}
+        />
+      ) : null}
     </ProjectsContext.Provider>
   )
 }

@@ -42,11 +42,12 @@ function rangeFor(period: Period): { from: string; to: string } | null {
 }
 
 export function MoneyTransactionsPage() {
-  const { status, entries, reload, openComposer, deleteEntry } = useMoney()
+  const { status, entries, projects, reload, openComposer, deleteEntry } = useMoney()
   const { notify } = useComposer()
   const [query, setQuery] = useState('')
   const [direction, setDirection] = useState('all')
   const [method, setMethod] = useState('all')
+  const [project, setProject] = useState('all')
   const [period, setPeriod] = useState<Period>('this-month')
 
   const filtered = useMemo(() => {
@@ -57,6 +58,7 @@ export function MoneyTransactionsPage() {
       .filter((entry) => {
         if (direction !== 'all' && entry.direction !== direction) return false
         if (method !== 'all' && entry.method !== method) return false
+        if (project !== 'all' && entry.projectId !== project) return false
         if (range && (entry.date < range.from || entry.date >= range.to)) return false
         if (!needle) return true
 
@@ -72,12 +74,17 @@ export function MoneyTransactionsPage() {
         return haystack.includes(needle)
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
-  }, [entries, direction, method, period, query])
+  }, [entries, direction, method, project, period, query])
 
   const groups = useMemo(() => groupByDate(filtered), [filtered])
   const totalIn = filtered.filter((entry) => entry.direction === 'in').reduce((total, entry) => total + entry.amount, 0)
   const totalOut = filtered.filter((entry) => entry.direction === 'out').reduce((total, entry) => total + entry.amount, 0)
-  const filtering = query.trim() !== '' || direction !== 'all' || method !== 'all' || period !== 'this-month'
+  const filtering =
+    query.trim() !== '' ||
+    direction !== 'all' ||
+    method !== 'all' ||
+    project !== 'all' ||
+    period !== 'this-month'
 
   const handleExport = () => {
     const count = exportMoneyCsv(filtered)
@@ -157,6 +164,16 @@ export function MoneyTransactionsPage() {
           />
 
           <FilterSelect
+            label="Project"
+            value={project}
+            onChange={setProject}
+            options={[
+              { value: 'all', label: 'All projects' },
+              ...projects.map((item) => ({ value: item.id, label: item.name })),
+            ]}
+          />
+
+          <FilterSelect
             label="Period"
             value={period}
             onChange={(value) => setPeriod(value as Period)}
@@ -170,6 +187,7 @@ export function MoneyTransactionsPage() {
                 setQuery('')
                 setDirection('all')
                 setMethod('all')
+                setProject('all')
                 setPeriod('this-month')
               }}
               className="h-9 rounded-xl px-2.5 text-[12px] font-medium text-muted transition-colors hover:text-ink"

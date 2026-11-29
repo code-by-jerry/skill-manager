@@ -1,14 +1,17 @@
 import { LayoutGrid, List, Plus, SearchX } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { TaskCard } from '../../components/projects/TaskCard'
 import { Badge } from '../../components/ui/badge'
-import { Card } from '../../components/ui/card'
+import { Card, CardHeader } from '../../components/ui/card'
 import { EmptyState } from '../../components/ui/empty-state'
 import { FilterSelect } from '../../components/ui/filter-select'
 import type { TaskStatus } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
-import { formatDueDate } from '../../lib/format'
+import { formatDueDate, formatShortDate } from '../../lib/format'
+import { totalsFor } from '../../lib/money/aggregate'
+import { formatMoney, formatSignedMoney } from '../../lib/money/format'
+import { entryLabel } from '../../lib/money/meta'
 import {
   isOverdue,
   projectColorStyles,
@@ -19,6 +22,7 @@ import {
 } from '../../lib/projects/meta'
 import { useComposer } from '../../store/composer-context'
 import { useProjects } from '../../store/projects-context'
+import { useStudy } from '../../store/study-context'
 
 const columnTone: Record<TaskStatus, string> = {
   todo: 'bg-muted',
@@ -28,7 +32,9 @@ const columnTone: Record<TaskStatus, string> = {
 }
 
 export function ProjectBoardPage() {
-  const { status, projects, tasks, reload, moveTask, deleteTask, openComposer } = useProjects()
+  const { status, projects, tasks, entries, reload, moveTask, deleteTask, openComposer } =
+    useProjects()
+  const { milestones } = useStudy()
   const { notify } = useComposer()
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState<'board' | 'list'>('board')
@@ -45,6 +51,46 @@ export function ProjectBoardPage() {
     () => (projectFilter === 'all' ? tasks : tasks.filter((task) => task.projectId === projectFilter)),
     [tasks, projectFilter],
   )
+
+  const moneyEntries = useMemo(() => {
+    const ids = new Set(
+      projectFilter === 'all' ? projects.map((project) => project.id) : [projectFilter],
+    )
+    return entries
+      .filter((entry) => entry.projectId && ids.has(entry.projectId))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+  }, [entries, projectFilter, projects])
+
+  const linkedSpend = useMemo(() => totalsFor(moneyEntries).expense, [moneyEntries])
+
+  // "Create task from milestone" arrives as a query param and opens a prefilled task.
+  const pendingMilestoneId = params.get('newTask')
+
+  useEffect(() => {
+    if (!pendingMilestoneId || status !== 'ready') return
+
+    const milestone = milestones.find((entry) => entry.id === pendingMilestoneId)
+    const projectId = projectFilter !== 'all' ? projectFilter : projects[0]?.id
+
+    if (milestone && projectId) {
+      openComposer({
+        projectId,
+        milestoneId: milestone.id,
+        title: milestone.title,
+        status: 'todo',
+      })
+    }
+
+    setParams(projectFilter === 'all' ? {} : { project: projectFilter }, { replace: true })
+  }, [
+    pendingMilestoneId,
+    status,
+    milestones,
+    projectFilter,
+    projects,
+    openComposer,
+    setParams,
+  ])
 
   const handleEdit = (taskId: string) => openComposer({ taskId })
 
@@ -283,6 +329,7 @@ export function ProjectBoardPage() {
                                 {task.status === 'done' ? 'Done' : formatDueDate(task.dueDate) ?? 'No date'}
                               </span>
                               <Badge tone={priority.tone}>{priority.label}</Badge>
+                              {task.milestoneId ? <Badge tone="info">Learning</Badge> : null}
                               <Badge tone={taskStatusMeta[task.status].tone}>
                                 {taskStatusMeta[task.status].label}
                               </Badge>
@@ -298,6 +345,57 @@ export function ProjectBoardPage() {
           )}
         </Card>
       )}
+
+      <Card className="mt-4">
+        <CardHeader
+          title="Money"
+          description={
+            projectFilter === 'all'
+              ? 'Spending linked to your projects.'
+              : `Spending linked to ${projectById.get(projectFilter)?.name ?? 'this project'}.`
+          }
+          action={
+            <div className="text-right">
+              <p className="text-[16px] font-semibold leading-none tracking-[-0.03em] tabular-nums">
+                {formatMoney(linkedSpend)}
+              </p>
+              <p className="mt-1 text-[10px] text-muted">spent</p>
+            </div>
+          }
+        />
+
+        {moneyEntries.length === 0 ? (
+          <p className="px-5 pb-5 pt-3 text-[12px] leading-relaxed text-muted">
+            No entries are linked yet — add one from Money and pick this project.
+          </p>
+        ) : (
+          <ul className="px-3 pb-3 pt-2">
+            {moneyEntries.slice(0, 6).map((entry) => (
+              <li key={entry.id} className="flex items-center gap-3 rounded-xl px-2 py-2">
+                <span className="w-12 shrink-0 text-[10.5px] tabular-nums text-muted">
+                  {formatShortDate(entry.date)}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[12px] text-ink">
+                  {entry.note || entryLabel(entry.kind, entry.category)}
+                  {projectFilter === 'all' && entry.projectId ? (
+                    <span className="ml-1.5 text-[10.5px] text-muted">
+                      {projectById.get(entry.projectId)?.name ?? ''}
+                    </span>
+                  ) : null}
+                </span>
+                <span
+                  className={cn(
+                    'shrink-0 text-[12px] font-medium tabular-nums',
+                    entry.direction === 'in' ? 'text-success' : 'text-ink',
+                  )}
+                >
+                  {formatSignedMoney(entry.amount, entry.direction)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
       {view === 'board' ? (
         <p className="mt-4 text-center text-[11px] text-muted">
