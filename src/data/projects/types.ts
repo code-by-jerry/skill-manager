@@ -122,6 +122,11 @@ export interface PlannerSettingsState {
   dailyCapacityHours: number
 }
 
+export interface InboxState {
+  lastSeenAt: string
+  dismissed: string[]
+}
+
 export interface TaskDraft {
   projectId: string
   title: string

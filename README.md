@@ -3,7 +3,7 @@
 A personal daily workspace for 1–2 owners and invited project collaborators behind one shell:
 - **Study (owners only):** learning items (board + list), bookmark notes, derived skills & milestones, target goals, 12-week activity heatmap & streaks, archive, and Web Share Target (`/share`).
 - **Money (owners only):** daily account book (whole-rupee INR), entry time sorting, category & cash-out breakdowns, weekly/monthly/reports views, Loans & EMIs (`/money/loans`), monthly recurring rules (`/money/recurring`), and CSV/JSON export.
-- **Projects (owners + invited teammates):** shared top-level projects with sequential task codes (`KEY-N`), team management & role-based access (`Owner`, `Manager`, `Member`) via Gmail invites (`approvedUsers`), kanban board & list view, search + priority/status/due filters, per-column quick-add, subtasks, plus owner-only Study milestone links and Money spend totals.
+- **Projects (owners + invited teammates):** shared top-level projects with sequential task codes (`KEY-N`), assignees, estimates, tags, batched activity log + `@email` comments, team invites (`approvedUsers`) & role-based access (`Owner`, `Manager`, `Member`), board & list views, My Tasks (`/projects/tasks`), persistent timer + weekly timesheet (`/projects/time`), Day planner (`/projects/planner`), client-derived Inbox (`/projects/inbox`), Manager Workload (`/projects/workload`), and Reports + CSV export (`/projects/reports`), plus owner-only Study milestone links and Money spend totals.
 
 - **Stack:** Vite 8, React 19, TypeScript, Tailwind CSS v4, react-router-dom 7, lucide-react, Firebase Auth + Cloud Firestore, `vite-plugin-pwa`, Vitest, `@firebase/rules-unit-testing`, `firebase-tools` (`14.x`), oxlint.
 

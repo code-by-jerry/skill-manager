@@ -1,5 +1,6 @@
 import {
   Archive,
+  BarChart3,
   Bookmark,
   Calendar,
   CalendarCheck2,
@@ -8,7 +9,9 @@ import {
   CheckSquare,
   Clock,
   FolderKanban,
+  Gauge,
   History,
+  Inbox,
   Landmark,
   LayoutDashboard,
   Library,
@@ -28,7 +31,8 @@ export interface ModuleNavItem {
   label: string
   icon: LucideIcon
   end?: boolean
-  countKey?: 'learning' | 'bookmarks' | 'archived'
+  countKey?: 'learning' | 'bookmarks' | 'archived' | 'inbox'
+  managerOnly?: boolean
 }
 
 export interface WorkspaceModule {
@@ -82,6 +86,9 @@ export const modules: WorkspaceModule[] = [
       { to: '/projects/tasks', label: 'My Tasks', icon: CheckSquare },
       { to: '/projects/planner', label: 'Planner', icon: CalendarCheck2 },
       { to: '/projects/time', label: 'Time', icon: Clock },
+      { to: '/projects/inbox', label: 'Inbox', icon: Inbox, countKey: 'inbox' },
+      { to: '/projects/workload', label: 'Workload', icon: Gauge, managerOnly: true },
+      { to: '/projects/reports', label: 'Reports', icon: BarChart3 },
     ],
   },
 ]

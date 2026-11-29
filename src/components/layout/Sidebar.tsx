@@ -2,7 +2,9 @@ import { LogOut, Settings } from 'lucide-react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { cn } from '../../lib/cn'
 import { moduleForPath, modules } from '../../lib/modules'
+import { isProjectManager } from '../../lib/projects/shared'
 import { useAuth } from '../../store/auth-context'
+import { useProjects } from '../../store/projects-context'
 import { useOptionalStudy } from '../../store/study-context'
 import { Skeleton } from '../ui/skeleton'
 import { ThemeToggle } from './ThemeToggle'
@@ -18,15 +20,18 @@ const navLinkClass = (isActive: boolean) =>
 
 export function Sidebar() {
   const study = useOptionalStudy()
+  const { projects, inboxUnreadCount } = useProjects()
   const { user, isFullUser, signOut } = useAuth()
   const { pathname } = useLocation()
   const detected = moduleForPath(pathname)
   const active = isFullUser ? detected : modules[2]
   const profile = study?.dashboard?.profile
+  const isManagerAnywhere = projects.some((p) => isProjectManager(p, user?.email, user?.uid))
   const unread = {
     learning: study?.counts.learning ?? 0,
     bookmarks: study?.counts.bookmarks ?? 0,
     archived: study?.counts.archived ?? 0,
+    inbox: inboxUnreadCount,
   }
   const displayName = user?.displayName || profile?.name || user?.email || 'Account'
   const secondaryLine = user?.email || profile?.role || ''
@@ -78,8 +83,10 @@ export function Sidebar() {
           {active.label}
         </p>
         <nav className="space-y-0.5" aria-label={`${active.label} navigation`}>
-          {active.items.map((item) => {
-            const count = item.countKey ? unread[item.countKey] : 0
+          {active.items
+            .filter((item) => !item.managerOnly || isManagerAnywhere)
+            .map((item) => {
+              const count = item.countKey ? unread[item.countKey] : 0
 
             return (
               <NavLink

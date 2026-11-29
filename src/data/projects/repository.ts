@@ -26,8 +26,10 @@ import {
   type ActivityDraftInput,
 } from '../../lib/projects/task-utils'
 import { DEFAULT_DAILY_CAPACITY_HOURS, MAX_TIME_ENTRY_MINUTES } from '../../lib/projects/time-utils'
+import { MAX_DISMISSED_INBOX_IDS } from '../../lib/projects/reports-utils'
 import { stripUndefined } from '../clean'
 import type {
+  InboxState,
   PlannerItem,
   PlannerSettingsState,
   Project,
@@ -451,6 +453,43 @@ export const projectsApi = {
       )
     },
 
+    subscribeRecentForProject(
+      projectId: string,
+      sinceIso: string,
+      onChange: (items: TaskActivity[]) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      requireAuthContext()
+      const activityQuery = sinceIso
+        ? query(
+            projectActivityCollection(projectId),
+            where('createdAt', '>', sinceIso),
+            orderBy('createdAt', 'desc'),
+            limit(50),
+          )
+        : query(projectActivityCollection(projectId), orderBy('createdAt', 'desc'), limit(50))
+
+      return onSnapshot(
+        activityQuery,
+        (snapshot) => {
+          const list = snapshot.docs.map((item) => {
+            const raw = item.data() as Partial<TaskActivity>
+            return {
+              ...(raw as Omit<TaskActivity, 'id'>),
+              id: item.id,
+              projectId,
+              taskId: raw.taskId ?? null,
+              mentions: Array.isArray(raw.mentions) ? raw.mentions : [],
+            }
+          })
+          onChange(list)
+        },
+        (error) => {
+          onError(error)
+        },
+      )
+    },
+
     async addComment(
       projectId: string,
       taskId: string,
@@ -813,6 +852,45 @@ export const projectsApi = {
     async saveSettings(settings: PlannerSettingsState): Promise<void> {
       requireAuthContext()
       await setDoc(userStateDoc('planner-settings'), stripUndefined(settings))
+    },
+  },
+
+  inbox: {
+    subscribe(
+      onChange: (state: InboxState) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      requireAuthContext()
+      return onSnapshot(
+        userStateDoc('inbox'),
+        (snap) => {
+          if (!snap.exists()) {
+            onChange({ lastSeenAt: '', dismissed: [] })
+            return
+          }
+          const raw = snap.data() as Partial<InboxState>
+          onChange({
+            lastSeenAt: typeof raw.lastSeenAt === 'string' ? raw.lastSeenAt : '',
+            dismissed: Array.isArray(raw.dismissed)
+              ? raw.dismissed.slice(-MAX_DISMISSED_INBOX_IDS)
+              : [],
+          })
+        },
+        (error) => {
+          onError(error)
+        },
+      )
+    },
+
+    async save(state: InboxState): Promise<void> {
+      requireAuthContext()
+      await setDoc(
+        userStateDoc('inbox'),
+        stripUndefined({
+          lastSeenAt: state.lastSeenAt,
+          dismissed: state.dismissed.slice(-MAX_DISMISSED_INBOX_IDS),
+        }),
+      )
     },
   },
 }

@@ -83,6 +83,15 @@ const PlannerPage = lazy(() =>
 const TimePage = lazy(() =>
   import('./pages/projects/TimePage').then((m) => ({ default: m.TimePage })),
 )
+const InboxPage = lazy(() =>
+  import('./pages/projects/InboxPage').then((m) => ({ default: m.InboxPage })),
+)
+const WorkloadPage = lazy(() =>
+  import('./pages/projects/WorkloadPage').then((m) => ({ default: m.WorkloadPage })),
+)
+const ReportsPage = lazy(() =>
+  import('./pages/projects/ReportsPage').then((m) => ({ default: m.ReportsPage })),
+)
 
 function AuthScreenSkeleton() {
   return (
@@ -205,6 +214,9 @@ export default function App() {
                         <Route path="tasks" element={<MyTasksPage />} />
                         <Route path="planner" element={<PlannerPage />} />
                         <Route path="time" element={<TimePage />} />
+                        <Route path="inbox" element={<InboxPage />} />
+                        <Route path="workload" element={<WorkloadPage />} />
+                        <Route path="reports" element={<ReportsPage />} />
                       </Route>
 
                       <Route path="*" element={<FallbackRedirect />} />

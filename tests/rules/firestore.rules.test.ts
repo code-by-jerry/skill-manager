@@ -685,5 +685,25 @@ describe('Firestore security rules', () => {
         dailyCapacityHours: 6,
       }),
     )
+
+    // Member B can query bounded activity since lastSeenAt and manage users/B/state/inbox
+    await assertSucceeds(
+      setDoc(doc(bobDb, 'users', BOB_UID, 'state', 'inbox'), {
+        lastSeenAt: '2026-01-01T00:00:00.000Z',
+        dismissed: ['overdue:task-bob:2026-01-05'],
+      }),
+    )
+    const bobInbox = await assertSucceeds(getDoc(doc(bobDb, 'users', BOB_UID, 'state', 'inbox')))
+    expect(bobInbox.data()?.dismissed).toEqual(['overdue:task-bob:2026-01-05'])
+
+    const recentAct = await assertSucceeds(
+      getDocs(
+        query(
+          collection(bobDb, 'projects', PROJECT_ID, 'activity'),
+          where('createdAt', '>', '2026-01-01T00:00:00.000Z'),
+        ),
+      ),
+    )
+    expect(recentAct.size).toBe(1)
   })
 })

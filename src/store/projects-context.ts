@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { MoneyEntry } from '../data/money/types'
 import type {
+  InboxState,
   Project,
   ProjectDraft,
   ProjectTask,
@@ -9,6 +10,7 @@ import type {
   TaskStatus,
   TeamMember,
 } from '../data/projects/types'
+import type { InboxItem } from '../lib/projects/reports-utils'
 
 export type ProjectsStatus = 'loading' | 'ready' | 'error'
 
@@ -30,6 +32,9 @@ export interface ProjectsContextValue {
   entries: MoneyEntry[]
   runningTimer: RunningTimerState | null
   timerBusy: boolean
+  inboxItems: InboxItem[]
+  inboxUnreadCount: number
+  inboxState: InboxState
   composer: TaskComposerState
   reload: () => void
   saveTask: (draft: TaskDraft, taskId?: string) => Promise<boolean>
@@ -45,6 +50,8 @@ export interface ProjectsContextValue {
   startTaskTimer: (task: ProjectTask) => Promise<void>
   stopActiveTimer: () => Promise<void>
   discardActiveTimer: () => Promise<void>
+  dismissInboxItem: (itemId: string) => void
+  markAllInboxRead: () => void
   openComposer: (options?: {
     taskId?: string
     projectId?: string

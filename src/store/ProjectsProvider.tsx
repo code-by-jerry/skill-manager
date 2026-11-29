@@ -4,15 +4,18 @@ import { TaskComposer } from '../components/projects/TaskComposer'
 import { ConfirmDialog } from '../components/ui/confirm-dialog'
 import { projectsApi, isPermissionDeniedError } from '../data/projects/repository'
 import type {
+  InboxState,
   Project,
   ProjectDraft,
   ProjectTask,
   RunningTimerState,
+  TaskActivity,
   TaskStatus,
   TeamMember,
 } from '../data/projects/types'
 import { isFullUserEmail } from '../lib/auth/allowlist'
 import { formatDuration } from '../lib/format'
+import { deriveInboxItems, MAX_DISMISSED_INBOX_IDS } from '../lib/projects/reports-utils'
 import {
   deriveRoleArrays,
   generateProjectKey,
@@ -67,6 +70,11 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const [retryKey, setRetryKey] = useState(0)
   const [runningTimer, setRunningTimer] = useState<RunningTimerState | null>(null)
   const [timerBusy, setTimerBusy] = useState(false)
+  const [inboxState, setInboxState] = useState<InboxState>({ lastSeenAt: '', dismissed: [] })
+  const [activitySince, setActivitySince] = useState<string | null>(null)
+  const [recentActivitiesByProject, setRecentActivitiesByProject] = useState<
+    Record<string, TaskActivity[]>
+  >({})
   const [switchTimerPrompt, setSwitchTimerPrompt] = useState<ProjectTask | null>(null)
   const [overTwelveHoursPrompt, setOverTwelveHoursPrompt] = useState<{
     timer: RunningTimerState
@@ -109,8 +117,16 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       (loaded) => setRunningTimer(loaded),
       () => {},
     )
+    const unsubscribeInbox = projectsApi.inbox.subscribe(
+      (loaded) => {
+        setInboxState(loaded)
+        setActivitySince((current) => (current === null ? loaded.lastSeenAt : current))
+      },
+      () => {},
+    )
     return () => {
       unsubscribeTimer()
+      unsubscribeInbox()
     }
   }, [uid, retryKey])
 
@@ -118,6 +134,26 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     () => projects.map((project) => project.id).join(','),
     [projects],
   )
+
+  useEffect(() => {
+    if (!uid || projectsStatus !== 'ready' || !projectIdsKey || activitySince === null) return
+
+    const ids = projectIdsKey.split(',').filter(Boolean)
+    const unsubscribers = ids.map((projectId) =>
+      projectsApi.activity.subscribeRecentForProject(
+        projectId,
+        activitySince,
+        (loaded) => {
+          setRecentActivitiesByProject((current) => ({ ...current, [projectId]: loaded }))
+        },
+        () => {},
+      ),
+    )
+
+    return () => {
+      unsubscribers.forEach((unsubscribe) => unsubscribe())
+    }
+  }, [uid, projectsStatus, projectIdsKey, activitySince, retryKey])
 
   useEffect(() => {
     if (!uid || projectsStatus !== 'ready' || !projectIdsKey) return
@@ -726,6 +762,59 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     }
   }, [runningTimer, timerBusy, notify])
 
+  const recentActivities = useMemo(
+    () => projects.flatMap((project) => recentActivitiesByProject[project.id] ?? []),
+    [projects, recentActivitiesByProject],
+  )
+
+  const inboxItems = useMemo(
+    () =>
+      deriveInboxItems({
+        projects,
+        tasks,
+        activities: recentActivities,
+        myEmail: userEmail,
+        today,
+        inboxState,
+      }),
+    [projects, tasks, recentActivities, userEmail, today, inboxState],
+  )
+
+  const inboxUnreadCount = useMemo(
+    () => inboxItems.filter((item) => item.unread).length,
+    [inboxItems],
+  )
+
+  const dismissInboxItem = useCallback(
+    (itemId: string) => {
+      if (inboxState.dismissed.includes(itemId)) return
+      const previous = inboxState
+      const next: InboxState = {
+        ...inboxState,
+        dismissed: [...inboxState.dismissed, itemId].slice(-MAX_DISMISSED_INBOX_IDS),
+      }
+      setInboxState(next)
+      void projectsApi.inbox.save(next).catch(() => {
+        setInboxState(previous)
+        notify('Could not dismiss notification.', 'error')
+      })
+    },
+    [inboxState, notify],
+  )
+
+  const markAllInboxRead = useCallback(() => {
+    const previous = inboxState
+    const next: InboxState = {
+      ...inboxState,
+      lastSeenAt: new Date().toISOString(),
+    }
+    setInboxState(next)
+    void projectsApi.inbox.save(next).catch(() => {
+      setInboxState(previous)
+      notify('Could not mark inbox as read.', 'error')
+    })
+  }, [inboxState, notify])
+
   const value = useMemo(
     () => ({
       status,
@@ -734,6 +823,9 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       entries,
       runningTimer,
       timerBusy,
+      inboxItems,
+      inboxUnreadCount,
+      inboxState,
       composer,
       reload,
       saveTask,
@@ -749,6 +841,8 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       startTaskTimer,
       stopActiveTimer,
       discardActiveTimer,
+      dismissInboxItem,
+      markAllInboxRead,
       openComposer,
       closeComposer,
     }),
@@ -759,6 +853,9 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       entries,
       runningTimer,
       timerBusy,
+      inboxItems,
+      inboxUnreadCount,
+      inboxState,
       composer,
       reload,
       saveTask,
@@ -774,6 +871,8 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       startTaskTimer,
       stopActiveTimer,
       discardActiveTimer,
+      dismissInboxItem,
+      markAllInboxRead,
       openComposer,
       closeComposer,
     ],

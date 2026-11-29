@@ -1,4 +1,4 @@
-import { ArrowUpRight, CalendarDays, Flame, ListChecks, Receipt, Target } from 'lucide-react'
+import { ArrowUpRight, Bell, CalendarDays, CheckSquare, Flame, ListChecks, Receipt, Target, Timer } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { MoneyStat } from '../components/money/MoneyStat'
@@ -15,7 +15,10 @@ import { inRange, totalsFor, upcomingEmis } from '../lib/money/aggregate'
 import { formatMoney } from '../lib/money/format'
 import { isRecurringDue } from '../lib/money/loans'
 import { projectColorStyles } from '../lib/projects/meta'
+import { normalizeEmail } from '../lib/projects/shared'
+import { useAuth } from '../store/auth-context'
 import { useHome } from '../store/home-context'
+import { useProjects } from '../store/projects-context'
 import { useStudy } from '../store/study-context'
 
 function dueText(daysAway: number) {
@@ -28,8 +31,11 @@ function dueText(daysAway: number) {
 }
 
 export function HomePage() {
+  const { user } = useAuth()
   const { status, today, entries, loans, recurring, projects, tasks, reload } = useHome()
+  const { inboxUnreadCount, runningTimer } = useProjects()
   const { dashboard } = useStudy()
+  const myEmail = user?.email ? normalizeEmail(user.email) : ''
 
   const monthTotals = useMemo(() => {
     if (!today) return null
@@ -72,6 +78,18 @@ export function HomePage() {
     () => [...overdue, ...dueToday].sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '')).slice(0, 6),
     [overdue, dueToday],
   )
+
+  const myTasksTodayCount = useMemo(() => {
+    if (!myEmail) return 0
+    return tasks.filter(
+      (task) =>
+        task.status !== 'done' &&
+        task.assigneeEmail &&
+        normalizeEmail(task.assigneeEmail) === myEmail &&
+        task.dueDate !== null &&
+        task.dueDate <= today,
+    ).length
+  }, [tasks, myEmail, today])
 
   if (!dashboard || (status === 'loading' && entries.length === 0)) {
     return (
@@ -316,6 +334,69 @@ export function HomePage() {
               </ul>
             )}
           </Card>
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-3 sm:gap-4">
+          <Link
+            to="/projects/inbox"
+            className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 shadow-card transition-colors hover:border-line-strong"
+          >
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Inbox
+              </p>
+              <p className="mt-1.5 text-[18px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-ink">
+                {inboxUnreadCount === 0 ? 'All read' : `${inboxUnreadCount} unread`}
+              </p>
+            </div>
+            <span
+              className={cn(
+                'grid size-9 shrink-0 place-items-center rounded-xl',
+                inboxUnreadCount > 0 ? 'bg-accent-soft text-accent-ink' : 'bg-soft text-muted',
+              )}
+            >
+              <Bell className="size-4" strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          </Link>
+
+          <Link
+            to="/projects/tasks"
+            className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 shadow-card transition-colors hover:border-line-strong"
+          >
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                My Tasks today
+              </p>
+              <p className="mt-1.5 text-[18px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-ink">
+                {myTasksTodayCount === 0 ? 'Clear' : `${myTasksTodayCount} due`}
+              </p>
+            </div>
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-soft text-muted">
+              <CheckSquare className="size-4" strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          </Link>
+
+          <Link
+            to="/projects/time"
+            className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 shadow-card transition-colors hover:border-line-strong"
+          >
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Timer
+              </p>
+              <p className="mt-1.5 truncate text-[16px] font-semibold leading-none tracking-[-0.02em] text-ink">
+                {runningTimer ? runningTimer.taskCode || runningTimer.taskTitle : 'Idle'}
+              </p>
+            </div>
+            <span
+              className={cn(
+                'grid size-9 shrink-0 place-items-center rounded-xl',
+                runningTimer ? 'bg-accent-soft text-accent-ink' : 'bg-soft text-muted',
+              )}
+            >
+              <Timer className="size-4" strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          </Link>
         </div>
 
         <Card>
