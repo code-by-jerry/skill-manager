@@ -7,10 +7,12 @@ import type {
   Project,
   ProjectDraft,
   ProjectTask,
+  RunningTimerState,
   TaskStatus,
   TeamMember,
 } from '../data/projects/types'
 import { isFullUserEmail } from '../lib/auth/allowlist'
+import { formatDuration } from '../lib/format'
 import {
   deriveRoleArrays,
   generateProjectKey,
@@ -23,7 +25,9 @@ import {
   buildTeamChangeActivity,
   normalizeTags,
 } from '../lib/projects/task-utils'
+import { computeTimerElapsed } from '../lib/projects/time-utils'
 import { useAuth } from './auth-context'
+import { useClock } from './clock-context'
 import { useOptionalMoney } from './money-context'
 import type {
   ProjectsContextValue,
@@ -46,6 +50,7 @@ const closedComposer: TaskComposerState = {
 
 export function ProjectsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
+  const { today } = useClock()
   const money = useOptionalMoney()
   const entries = useMemo(() => money?.entries ?? [], [money?.entries])
   const study = useOptionalStudy()
@@ -60,6 +65,16 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const [taskErrorProjects, setTaskErrorProjects] = useState<Record<string, boolean>>({})
   const [projectsStatus, setProjectsStatus] = useState<ProjectsStatus>('loading')
   const [retryKey, setRetryKey] = useState(0)
+  const [runningTimer, setRunningTimer] = useState<RunningTimerState | null>(null)
+  const [timerBusy, setTimerBusy] = useState(false)
+  const [switchTimerPrompt, setSwitchTimerPrompt] = useState<ProjectTask | null>(null)
+  const [overTwelveHoursPrompt, setOverTwelveHoursPrompt] = useState<{
+    timer: RunningTimerState
+    rawMinutes: number
+    clampedMinutes: number
+    wasCappedTo24h: boolean
+    nextTaskAfterStop?: ProjectTask
+  } | null>(null)
   const [composer, setComposer] = useState<TaskComposerState>(closedComposer)
   const [milestonePrompt, setMilestonePrompt] = useState<{
     milestoneId: string
@@ -85,6 +100,17 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
 
     return () => {
       unsubscribeProjects()
+    }
+  }, [uid, retryKey])
+
+  useEffect(() => {
+    if (!uid) return
+    const unsubscribeTimer = projectsApi.timer.subscribe(
+      (loaded) => setRunningTimer(loaded),
+      () => {},
+    )
+    return () => {
+      unsubscribeTimer()
     }
   }, [uid, retryKey])
 
@@ -606,12 +632,108 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [openComposer, pathname])
 
+  const beginTimerForTask = useCallback(
+    async (task: ProjectTask) => {
+      const nextTimer: RunningTimerState = {
+        projectId: task.projectId,
+        taskId: task.id,
+        taskCode: task.code,
+        taskTitle: task.title,
+        startedAt: new Date().toISOString(),
+      }
+      setTimerBusy(true)
+      try {
+        await projectsApi.timer.start(nextTimer)
+        notify(`Timer started on ${task.code || task.title}.`)
+      } catch (error) {
+        notify(
+          isPermissionDeniedError(error)
+            ? 'You do not have permission to log time on this project.'
+            : 'Could not start timer.',
+          'error',
+        )
+      } finally {
+        setTimerBusy(false)
+      }
+    },
+    [notify],
+  )
+
+  const commitStopTimer = useCallback(
+    async (timer: RunningTimerState, minutes: number, nextTask?: ProjectTask) => {
+      setTimerBusy(true)
+      try {
+        await projectsApi.timer.stopAndSave(timer, today, minutes)
+        notify(`Logged ${formatDuration(minutes)} on ${timer.taskCode || timer.taskTitle}.`)
+        if (nextTask) {
+          await beginTimerForTask(nextTask)
+        }
+      } catch (error) {
+        notify(
+          isPermissionDeniedError(error)
+            ? 'You no longer have permission to log time on this project.'
+            : 'Could not save timer entry.',
+          'error',
+        )
+      } finally {
+        setTimerBusy(false)
+      }
+    },
+    [today, notify, beginTimerForTask],
+  )
+
+  const stopActiveTimer = useCallback(async () => {
+    if (!runningTimer || timerBusy) return
+    const elapsed = computeTimerElapsed(runningTimer.startedAt, Date.now())
+    if (elapsed.exceedsTwelveHours) {
+      setOverTwelveHoursPrompt({
+        timer: runningTimer,
+        rawMinutes: elapsed.rawMinutes,
+        clampedMinutes: elapsed.clampedMinutes,
+        wasCappedTo24h: elapsed.wasCappedTo24h,
+      })
+      return
+    }
+    await commitStopTimer(runningTimer, elapsed.clampedMinutes)
+  }, [runningTimer, timerBusy, commitStopTimer])
+
+  const startTaskTimer = useCallback(
+    async (task: ProjectTask) => {
+      if (timerBusy) return
+      if (runningTimer) {
+        if (runningTimer.taskId === task.id) {
+          await stopActiveTimer()
+          return
+        }
+        setSwitchTimerPrompt(task)
+        return
+      }
+      await beginTimerForTask(task)
+    },
+    [timerBusy, runningTimer, stopActiveTimer, beginTimerForTask],
+  )
+
+  const discardActiveTimer = useCallback(async () => {
+    if (!runningTimer || timerBusy) return
+    setTimerBusy(true)
+    try {
+      await projectsApi.timer.discard()
+      notify('Timer discarded.')
+    } catch {
+      notify('Could not discard timer.', 'error')
+    } finally {
+      setTimerBusy(false)
+    }
+  }, [runningTimer, timerBusy, notify])
+
   const value = useMemo(
     () => ({
       status,
       projects,
       tasks,
       entries,
+      runningTimer,
+      timerBusy,
       composer,
       reload,
       saveTask,
@@ -624,6 +746,9 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       archiveProject,
       restoreProject,
       deleteProject,
+      startTaskTimer,
+      stopActiveTimer,
+      discardActiveTimer,
       openComposer,
       closeComposer,
     }),
@@ -632,6 +757,8 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       projects,
       tasks,
       entries,
+      runningTimer,
+      timerBusy,
       composer,
       reload,
       saveTask,
@@ -644,6 +771,9 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       archiveProject,
       restoreProject,
       deleteProject,
+      startTaskTimer,
+      stopActiveTimer,
+      discardActiveTimer,
       openComposer,
       closeComposer,
     ],
@@ -657,6 +787,58 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     <ProjectsContext.Provider value={value}>
       {children}
       <TaskComposer />
+
+      {switchTimerPrompt && runningTimer ? (
+        <ConfirmDialog
+          title="Switch active timer?"
+          description={`Timer is running on ${runningTimer.taskCode || runningTimer.taskTitle}. Stop and save it, then start ${switchTimerPrompt.code || switchTimerPrompt.title}?`}
+          confirmLabel="Stop & switch"
+          confirmTone="accent"
+          cancelLabel="Keep current"
+          onConfirm={() => {
+            const targetTask = switchTimerPrompt
+            const currentTimer = runningTimer
+            setSwitchTimerPrompt(null)
+            const elapsed = computeTimerElapsed(currentTimer.startedAt, Date.now())
+            if (elapsed.exceedsTwelveHours) {
+              setOverTwelveHoursPrompt({
+                timer: currentTimer,
+                rawMinutes: elapsed.rawMinutes,
+                clampedMinutes: elapsed.clampedMinutes,
+                wasCappedTo24h: elapsed.wasCappedTo24h,
+                nextTaskAfterStop: targetTask,
+              })
+              return
+            }
+            void commitStopTimer(currentTimer, elapsed.clampedMinutes, targetTask)
+          }}
+          onCancel={() => setSwitchTimerPrompt(null)}
+        />
+      ) : null}
+
+      {overTwelveHoursPrompt ? (
+        <ConfirmDialog
+          title="Timer ran over 12 hours"
+          description={
+            overTwelveHoursPrompt.wasCappedTo24h
+              ? `This timer has been running for ${formatDuration(overTwelveHoursPrompt.rawMinutes)}. Save the maximum 24h (1440m) entry or keep it running/discard from the timer bar?`
+              : `This timer has been running for ${formatDuration(overTwelveHoursPrompt.rawMinutes)}. Save this time entry on ${overTwelveHoursPrompt.timer.taskCode || overTwelveHoursPrompt.timer.taskTitle}?`
+          }
+          confirmLabel={`Save ${formatDuration(overTwelveHoursPrompt.clampedMinutes)}`}
+          confirmTone="accent"
+          cancelLabel="Keep running"
+          onConfirm={() => {
+            const pending = overTwelveHoursPrompt
+            setOverTwelveHoursPrompt(null)
+            void commitStopTimer(
+              pending.timer,
+              pending.clampedMinutes,
+              pending.nextTaskAfterStop,
+            )
+          }}
+          onCancel={() => setOverTwelveHoursPrompt(null)}
+        />
+      ) : null}
 
       {milestonePrompt ? (
         <ConfirmDialog

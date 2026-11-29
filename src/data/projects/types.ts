@@ -101,6 +101,27 @@ export interface ProjectTimeEntry {
   createdAt: string
 }
 
+export interface RunningTimerState {
+  projectId: string
+  taskId: string
+  taskCode: string
+  taskTitle: string
+  startedAt: string
+}
+
+export interface PlannerItem {
+  projectId: string
+  taskId: string
+}
+
+export interface PlannerDayState {
+  items: PlannerItem[]
+}
+
+export interface PlannerSettingsState {
+  dailyCapacityHours: number
+}
+
 export interface TaskDraft {
   projectId: string
   title: string

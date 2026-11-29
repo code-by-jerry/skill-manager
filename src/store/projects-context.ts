@@ -4,6 +4,7 @@ import type {
   Project,
   ProjectDraft,
   ProjectTask,
+  RunningTimerState,
   TaskDraft,
   TaskStatus,
   TeamMember,
@@ -27,6 +28,8 @@ export interface ProjectsContextValue {
   tasks: ProjectTask[]
   /** Read-only money entries, so projects can show linked spend. */
   entries: MoneyEntry[]
+  runningTimer: RunningTimerState | null
+  timerBusy: boolean
   composer: TaskComposerState
   reload: () => void
   saveTask: (draft: TaskDraft, taskId?: string) => Promise<boolean>
@@ -39,6 +42,9 @@ export interface ProjectsContextValue {
   archiveProject: (projectId: string) => void
   restoreProject: (projectId: string) => void
   deleteProject: (projectId: string) => void
+  startTaskTimer: (task: ProjectTask) => Promise<void>
+  stopActiveTimer: () => Promise<void>
+  discardActiveTimer: () => Promise<void>
   openComposer: (options?: {
     taskId?: string
     projectId?: string

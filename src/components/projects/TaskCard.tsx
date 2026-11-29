@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarClock, CircleCheck, Clock, GraduationCap, PencilLine, Trash2 } from 'lucide-react'
+import { ArrowRight, CalendarClock, CircleCheck, Clock, GraduationCap, PencilLine, Play, Square, Trash2 } from 'lucide-react'
 import type { DragEvent } from 'react'
 import type { Project, ProjectTask } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
@@ -21,6 +21,8 @@ export function TaskCard({
   project,
   showLearningBadge = false,
   canDelete = true,
+  isTimerRunning = false,
+  onToggleTimer,
   onEdit,
   onToggleDone,
   onMove,
@@ -33,6 +35,8 @@ export function TaskCard({
   project?: Project
   showLearningBadge?: boolean
   canDelete?: boolean
+  isTimerRunning?: boolean
+  onToggleTimer?: (task: ProjectTask) => void
   onEdit: (task: ProjectTask) => void
   onToggleDone: (task: ProjectTask) => void
   onMove: (taskId: string, status: ProjectTask['status']) => void
@@ -56,6 +60,15 @@ export function TaskCard({
 
   const actions: MenuAction[] = [
     { label: 'Edit task', icon: PencilLine, onSelect: () => onEdit(task) },
+    ...(onToggleTimer
+      ? [
+          {
+            label: isTimerRunning ? 'Stop timer' : 'Start timer',
+            icon: isTimerRunning ? Square : Play,
+            onSelect: () => onToggleTimer(task),
+          },
+        ]
+      : []),
     ...taskColumns
       .filter((status) => status !== task.status)
       .map((status) => ({
@@ -91,6 +104,7 @@ export function TaskCard({
         'group rounded-xl border border-line bg-surface p-3.5 shadow-card transition-all duration-200',
         onDragStart && 'cursor-grab active:cursor-grabbing',
         'hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lift',
+        isTimerRunning && 'border-accent/50 ring-1 ring-accent/25',
         dragging && 'opacity-40',
         task.status === 'done' && 'opacity-80',
       )}
@@ -155,6 +169,7 @@ export function TaskCard({
 
       <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] text-muted">
         <Badge tone={priority.tone}>{priority.label}</Badge>
+        {isTimerRunning ? <Badge tone="accent">Timing</Badge> : null}
         {task.estimateMinutes ? (
           <span className="inline-flex items-center gap-0.5 tabular-nums">
             <Clock className="size-3" strokeWidth={2} aria-hidden="true" />

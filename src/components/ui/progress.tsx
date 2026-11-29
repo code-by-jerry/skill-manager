@@ -1,11 +1,12 @@
 import { cn } from '../../lib/cn'
 
-type Tone = 'accent' | 'success' | 'warning' | 'info'
+type Tone = 'accent' | 'success' | 'warning' | 'danger' | 'info'
 
 const toneStyles: Record<Tone, string> = {
   accent: 'bg-accent',
   success: 'bg-success',
   warning: 'bg-warning',
+  danger: 'bg-danger',
   info: 'bg-info',
 }
 

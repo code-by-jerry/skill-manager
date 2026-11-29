@@ -25,6 +25,7 @@ import { useToast } from '../../store/toast-context'
 import { Badge } from '../ui/badge'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 import { TaskActivityTab } from './TaskActivityTab'
+import { TaskTimeSummary } from './TaskTimeSummary'
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
@@ -486,6 +487,10 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                   </button>
                 </div>
               </div>
+
+              {editing ? (
+                <TaskTimeSummary key={editing.id} task={editing} project={selectedProject} />
+              ) : null}
 
               {canLinkMilestone ? (
                 <div className="mt-3.5">

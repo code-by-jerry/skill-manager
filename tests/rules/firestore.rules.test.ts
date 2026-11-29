@@ -586,4 +586,104 @@ describe('Firestore security rules', () => {
     await assertSucceeds(deleteDoc(doc(bobDb, 'projects', PROJECT_ID, 'activity', 'act-status-1')))
     await assertSucceeds(deleteDoc(doc(aliceDb, 'projects', PROJECT_ID, 'activity', 'cmt-bob')))
   })
+
+  it('allows invited Member B timer stop batch (timeEntry + activity + delete state/timer), week queries, and planner state', async () => {
+    await seedSharedProjectWithTeam()
+
+    const aliceDb = dbFor(ALICE_UID, ALICE_EMAIL)
+    const bobDb = dbFor(BOB_UID, BOB_EMAIL)
+
+    // Member B starts timer in users/{B}/state/timer
+    await assertSucceeds(
+      setDoc(doc(bobDb, 'users', BOB_UID, 'state', 'timer'), {
+        projectId: PROJECT_ID,
+        taskId: 'task-bob',
+        taskCode: 'WEB-2',
+        taskTitle: 'Task 2',
+        startedAt: '2026-01-05T10:00:00.000Z',
+      }),
+    )
+
+    // Member B stops timer in one batch: timeEntry + activity('time') + delete timer doc
+    const stopBatch = writeBatch(bobDb)
+    stopBatch.set(doc(bobDb, 'projects', PROJECT_ID, 'timeEntries', 'te-timer-b'), {
+      projectId: PROJECT_ID,
+      taskId: 'task-bob',
+      taskCode: 'WEB-2',
+      userEmail: BOB_EMAIL,
+      date: '2026-01-05',
+      minutes: 45,
+      source: 'timer',
+      createdAt: '2026-01-05T10:45:00.000Z',
+    })
+    stopBatch.set(doc(bobDb, 'projects', PROJECT_ID, 'activity', 'act-timer-b'), {
+      projectId: PROJECT_ID,
+      taskId: 'task-bob',
+      type: 'time',
+      actorEmail: BOB_EMAIL,
+      actorName: 'Bob',
+      summary: 'WEB-2: Logged 45m via timer',
+      mentions: [],
+      createdAt: '2026-01-05T10:45:00.000Z',
+    })
+    stopBatch.delete(doc(bobDb, 'users', BOB_UID, 'state', 'timer'))
+    await assertSucceeds(stopBatch.commit())
+
+    // Minutes > 1440 rejected
+    await assertFails(
+      setDoc(doc(bobDb, 'projects', PROJECT_ID, 'timeEntries', 'te-bad'), {
+        projectId: PROJECT_ID,
+        taskId: 'task-bob',
+        taskCode: 'WEB-2',
+        userEmail: BOB_EMAIL,
+        date: '2026-01-05',
+        minutes: 1441,
+        source: 'manual',
+        createdAt: '2026-01-05T11:00:00.000Z',
+      }),
+    )
+
+    // Member B date-range query WITHOUT userEmail fails; query WITH userEmail succeeds; Manager date query succeeds
+    await assertFails(
+      getDocs(
+        query(
+          collection(bobDb, 'projects', PROJECT_ID, 'timeEntries'),
+          where('date', '>=', '2026-01-01'),
+          where('date', '<=', '2026-01-07'),
+        ),
+      ),
+    )
+    const bobTime = await assertSucceeds(
+      getDocs(
+        query(
+          collection(bobDb, 'projects', PROJECT_ID, 'timeEntries'),
+          where('userEmail', '==', BOB_EMAIL),
+        ),
+      ),
+    )
+    expect(bobTime.size).toBe(2)
+
+    const aliceWeek = await assertSucceeds(
+      getDocs(
+        query(
+          collection(aliceDb, 'projects', PROJECT_ID, 'timeEntries'),
+          where('date', '>=', '2026-01-01'),
+          where('date', '<=', '2026-01-07'),
+        ),
+      ),
+    )
+    expect(aliceWeek.size).toBe(3)
+
+    // Member B saves planner state and planner settings under users/B/state/*
+    await assertSucceeds(
+      setDoc(doc(bobDb, 'users', BOB_UID, 'state', 'planner-2026-01-05'), {
+        items: [{ projectId: PROJECT_ID, taskId: 'task-bob' }],
+      }),
+    )
+    await assertSucceeds(
+      setDoc(doc(bobDb, 'users', BOB_UID, 'state', 'planner-settings'), {
+        dailyCapacityHours: 6,
+      }),
+    )
+  })
 })

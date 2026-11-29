@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore'
 import { isFullUserEmail } from '../../lib/auth/allowlist'
 import { auth, db } from '../../lib/firebase'
+import { formatDuration } from '../../lib/format'
 import { formatTaskCode, normalizeEmail } from '../../lib/projects/shared'
 import {
   clampActivitySummary,
@@ -24,8 +25,18 @@ import {
   normalizeTags,
   type ActivityDraftInput,
 } from '../../lib/projects/task-utils'
+import { DEFAULT_DAILY_CAPACITY_HOURS, MAX_TIME_ENTRY_MINUTES } from '../../lib/projects/time-utils'
 import { stripUndefined } from '../clean'
-import type { Project, ProjectTask, TaskActivity, TaskDraft } from './types'
+import type {
+  PlannerItem,
+  PlannerSettingsState,
+  Project,
+  ProjectTask,
+  ProjectTimeEntry,
+  RunningTimerState,
+  TaskActivity,
+  TaskDraft,
+} from './types'
 
 const PROJECT_LIST_LIMIT = 50
 const CHILD_LIST_LIMIT = 500
@@ -83,6 +94,16 @@ function projectActivityDoc(projectId: string, activityId: string) {
 function projectTimeEntriesCollection(projectId: string) {
   const { firestore } = requireAuthContext()
   return collection(firestore, 'projects', projectId, 'timeEntries')
+}
+
+function projectTimeEntryDoc(projectId: string, entryId: string) {
+  const { firestore } = requireAuthContext()
+  return doc(firestore, 'projects', projectId, 'timeEntries', entryId)
+}
+
+function userStateDoc(docId: string) {
+  const { firestore, uid } = requireAuthContext()
+  return doc(firestore, 'users', uid, 'state', docId)
 }
 
 function approvedUserDoc(email: string) {
@@ -462,6 +483,336 @@ export const projectsApi = {
     async deleteComment(projectId: string, activityId: string): Promise<void> {
       requireAuthContext()
       await deleteDoc(projectActivityDoc(projectId, activityId))
+    },
+  },
+
+  timer: {
+    subscribe(
+      onChange: (timer: RunningTimerState | null) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      requireAuthContext()
+      return onSnapshot(
+        userStateDoc('timer'),
+        (snap) => {
+          if (!snap.exists()) {
+            onChange(null)
+            return
+          }
+          const raw = snap.data() as Partial<RunningTimerState>
+          if (!raw.projectId || !raw.taskId || !raw.startedAt) {
+            onChange(null)
+            return
+          }
+          onChange({
+            projectId: raw.projectId,
+            taskId: raw.taskId,
+            taskCode: raw.taskCode ?? '',
+            taskTitle: raw.taskTitle ?? 'Task',
+            startedAt: raw.startedAt,
+          })
+        },
+        (error) => {
+          onError(error)
+        },
+      )
+    },
+
+    async start(timer: RunningTimerState): Promise<void> {
+      requireAuthContext()
+      await setDoc(userStateDoc('timer'), stripUndefined(timer))
+    },
+
+    async stopAndSave(
+      timer: RunningTimerState,
+      date: string,
+      minutes: number,
+    ): Promise<ProjectTimeEntry> {
+      const { firestore, email, displayName } = requireAuthContext()
+      const boundedMinutes = Math.max(1, Math.min(MAX_TIME_ENTRY_MINUTES, Math.round(minutes)))
+      const nowIso = new Date().toISOString()
+      const entryId = `time-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+
+      const entry: ProjectTimeEntry = {
+        id: entryId,
+        projectId: timer.projectId,
+        taskId: timer.taskId,
+        taskCode: timer.taskCode,
+        userEmail: email,
+        date,
+        minutes: boundedMinutes,
+        source: 'timer',
+        createdAt: nowIso,
+      }
+
+      const prefix = timer.taskCode ? `${timer.taskCode}: ` : ''
+      const activity = createActivityRecord(
+        timer.projectId,
+        {
+          taskId: timer.taskId,
+          type: 'time',
+          summary: `${prefix}Logged ${formatDuration(boundedMinutes)} via timer`,
+        },
+        email,
+        displayName || email,
+        nowIso,
+      )
+
+      const batch = writeBatch(firestore)
+      batch.set(projectTimeEntryDoc(timer.projectId, entryId), stripUndefined(entry))
+      batch.set(projectActivityDoc(timer.projectId, activity.id), stripUndefined(activity))
+      batch.delete(userStateDoc('timer'))
+      await batch.commit()
+
+      return entry
+    },
+
+    async discard(): Promise<void> {
+      requireAuthContext()
+      await deleteDoc(userStateDoc('timer'))
+    },
+  },
+
+  timeEntries: {
+    subscribeForTask(
+      projectId: string,
+      taskId: string,
+      isManager: boolean,
+      onChange: (entries: ProjectTimeEntry[]) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      const { email } = requireAuthContext()
+      // Member reads MUST filter by `userEmail` per Firestore rules.
+      const entriesQuery = isManager
+        ? query(projectTimeEntriesCollection(projectId), where('taskId', '==', taskId), limit(200))
+        : query(
+            projectTimeEntriesCollection(projectId),
+            where('userEmail', '==', email),
+            limit(200),
+          )
+
+      return onSnapshot(
+        entriesQuery,
+        (snapshot) => {
+          const list = snapshot.docs
+            .map((item) => {
+              const raw = item.data() as Partial<ProjectTimeEntry>
+              return {
+                ...(raw as Omit<ProjectTimeEntry, 'id'>),
+                id: item.id,
+                projectId,
+              }
+            })
+            .filter((entry) => entry.taskId === taskId)
+            .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+          onChange(list)
+        },
+        (error) => {
+          onError(error)
+        },
+      )
+    },
+
+    subscribeForProjectWeek(
+      projectId: string,
+      weekStart: string,
+      weekEnd: string,
+      isManager: boolean,
+      onChange: (entries: ProjectTimeEntry[]) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      const { email } = requireAuthContext()
+      // Member reads MUST filter by `userEmail` per Firestore rules; Managers query date range directly.
+      const entriesQuery = isManager
+        ? query(
+            projectTimeEntriesCollection(projectId),
+            where('date', '>=', weekStart),
+            where('date', '<=', weekEnd),
+            limit(500),
+          )
+        : query(
+            projectTimeEntriesCollection(projectId),
+            where('userEmail', '==', email),
+            limit(500),
+          )
+
+      return onSnapshot(
+        entriesQuery,
+        (snapshot) => {
+          const list = snapshot.docs
+            .map((item) => {
+              const raw = item.data() as Partial<ProjectTimeEntry>
+              return {
+                ...(raw as Omit<ProjectTimeEntry, 'id'>),
+                id: item.id,
+                projectId,
+              }
+            })
+            .filter((entry) => entry.date >= weekStart && entry.date <= weekEnd)
+            .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+          onChange(list)
+        },
+        (error) => {
+          onError(error)
+        },
+      )
+    },
+
+    async createManual(input: {
+      projectId: string
+      taskId: string
+      taskCode: string
+      date: string
+      minutes: number
+      note?: string
+    }): Promise<ProjectTimeEntry> {
+      const { firestore, email, displayName } = requireAuthContext()
+      const boundedMinutes = Math.max(
+        1,
+        Math.min(MAX_TIME_ENTRY_MINUTES, Math.round(input.minutes)),
+      )
+      const nowIso = new Date().toISOString()
+      const entryId = `time-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+
+      const entry: ProjectTimeEntry = {
+        id: entryId,
+        projectId: input.projectId,
+        taskId: input.taskId,
+        taskCode: input.taskCode,
+        userEmail: email,
+        date: input.date,
+        minutes: boundedMinutes,
+        note: input.note?.trim() || undefined,
+        source: 'manual',
+        createdAt: nowIso,
+      }
+
+      const prefix = input.taskCode ? `${input.taskCode}: ` : ''
+      const activity = createActivityRecord(
+        input.projectId,
+        {
+          taskId: input.taskId,
+          type: 'time',
+          summary: `${prefix}Logged ${formatDuration(boundedMinutes)} on ${input.date}`,
+        },
+        email,
+        displayName || email,
+        nowIso,
+      )
+
+      const batch = writeBatch(firestore)
+      batch.set(projectTimeEntryDoc(input.projectId, entryId), stripUndefined(entry))
+      batch.set(projectActivityDoc(input.projectId, activity.id), stripUndefined(activity))
+      await batch.commit()
+
+      return entry
+    },
+
+    async update(entry: ProjectTimeEntry): Promise<void> {
+      requireAuthContext()
+      await setDoc(
+        projectTimeEntryDoc(entry.projectId, entry.id),
+        stripUndefined({
+          ...entry,
+          minutes: Math.max(1, Math.min(MAX_TIME_ENTRY_MINUTES, Math.round(entry.minutes))),
+          note: entry.note?.trim() || undefined,
+        }),
+      )
+    },
+
+    async remove(projectId: string, entryId: string): Promise<void> {
+      requireAuthContext()
+      await deleteDoc(projectTimeEntryDoc(projectId, entryId))
+    },
+  },
+
+  planner: {
+    subscribeDay(
+      date: string,
+      onChange: (items: PlannerItem[]) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      requireAuthContext()
+      return onSnapshot(
+        userStateDoc(`planner-${date}`),
+        (snap) => {
+          if (!snap.exists()) {
+            onChange([])
+            return
+          }
+          const data = snap.data() as { items?: PlannerItem[] }
+          onChange(Array.isArray(data.items) ? data.items : [])
+        },
+        (error) => {
+          onError(error)
+        },
+      )
+    },
+
+    async saveDay(date: string, items: PlannerItem[]): Promise<void> {
+      requireAuthContext()
+      await setDoc(userStateDoc(`planner-${date}`), { items })
+    },
+
+    async moveUnfinishedToTomorrow(
+      fromDate: string,
+      toDate: string,
+      itemsToMove: PlannerItem[],
+      remainingToday: PlannerItem[],
+    ): Promise<void> {
+      const { firestore } = requireAuthContext()
+      const toRef = userStateDoc(`planner-${toDate}`)
+      const fromRef = userStateDoc(`planner-${fromDate}`)
+
+      const toSnap = await getDoc(toRef)
+      const existingTomorrow = toSnap.exists()
+        ? ((toSnap.data() as { items?: PlannerItem[] }).items ?? [])
+        : []
+
+      const seen = new Set(existingTomorrow.map((item) => `${item.projectId}:${item.taskId}`))
+      const mergedTomorrow = [...existingTomorrow]
+      for (const item of itemsToMove) {
+        const key = `${item.projectId}:${item.taskId}`
+        if (!seen.has(key)) {
+          seen.add(key)
+          mergedTomorrow.push(item)
+        }
+      }
+
+      const batch = writeBatch(firestore)
+      batch.set(toRef, { items: mergedTomorrow })
+      batch.set(fromRef, { items: remainingToday })
+      await batch.commit()
+    },
+
+    subscribeSettings(
+      onChange: (settings: PlannerSettingsState) => void,
+      onError: (error: Error) => void,
+    ): Unsubscribe {
+      requireAuthContext()
+      return onSnapshot(
+        userStateDoc('planner-settings'),
+        (snap) => {
+          if (!snap.exists()) {
+            onChange({ dailyCapacityHours: DEFAULT_DAILY_CAPACITY_HOURS })
+            return
+          }
+          const data = snap.data() as Partial<PlannerSettingsState>
+          const hours =
+            typeof data.dailyCapacityHours === 'number' && data.dailyCapacityHours > 0
+              ? data.dailyCapacityHours
+              : DEFAULT_DAILY_CAPACITY_HOURS
+          onChange({ dailyCapacityHours: hours })
+        },
+        (error) => {
+          onError(error)
+        },
+      )
+    },
+
+    async saveSettings(settings: PlannerSettingsState): Promise<void> {
+      requireAuthContext()
+      await setDoc(userStateDoc('planner-settings'), stripUndefined(settings))
     },
   },
 }

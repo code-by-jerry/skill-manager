@@ -55,10 +55,12 @@ export function ProjectBoardPage() {
     projects,
     tasks,
     entries,
+    runningTimer,
     reload,
     saveTask,
     moveTask,
     deleteTask,
+    startTaskTimer,
     openComposer,
   } = useProjects()
   const study = useOptionalStudy()
@@ -551,6 +553,8 @@ export function ProjectBoardPage() {
                         project={taskProject}
                         showLearningBadge={showLearningBadge}
                         canDelete={canDeleteProjectTask(taskProject, task, user?.email, user?.uid)}
+                        isTimerRunning={runningTimer?.taskId === task.id}
+                        onToggleTimer={(item) => void startTaskTimer(item)}
                         onEdit={(item) => handleEdit(item.id)}
                         onToggleDone={(item) => moveTask(item.id, item.status === 'done' ? 'todo' : 'done')}
                         onMove={moveTask}
@@ -717,6 +721,11 @@ export function ProjectBoardPage() {
                               triggerClassName="size-8 sm:size-7 shrink-0"
                               actions={[
                                 { label: 'Edit task', onSelect: () => handleEdit(task.id) },
+                                {
+                                  label:
+                                    runningTimer?.taskId === task.id ? 'Stop timer' : 'Start timer',
+                                  onSelect: () => void startTaskTimer(task),
+                                },
                                 ...taskColumns
                                   .filter((col) => col !== task.status)
                                   .map((col) => ({

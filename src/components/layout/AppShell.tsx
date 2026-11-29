@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
+import { TimerBar } from '../projects/TimerBar'
 import { ErrorBoundary } from '../ui/error-boundary'
 import { Skeleton } from '../ui/skeleton'
 import { MobileHeader } from './MobileHeader'
@@ -37,6 +38,7 @@ export function AppShell() {
 
       <div className="lg:pl-[264px]">
         <MobileHeader />
+        <TimerBar />
         <main
           id="main"
           className="mx-auto w-full max-w-[1180px] px-4 pb-28 pt-6 sm:px-7 lg:px-10 lg:pb-16 lg:pt-10"

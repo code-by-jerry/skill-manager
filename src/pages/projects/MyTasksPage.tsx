@@ -40,10 +40,12 @@ export function MyTasksPage() {
     status,
     projects,
     tasks,
+    runningTimer,
     reload,
     saveTask,
     moveTask,
     deleteTask,
+    startTaskTimer,
     openComposer,
   } = useProjects()
   const study = useOptionalStudy()
@@ -362,6 +364,10 @@ export function MyTasksPage() {
           triggerClassName="size-8 sm:size-7 shrink-0"
           actions={[
             { label: 'Edit task', onSelect: () => openComposer({ taskId: task.id }) },
+            {
+              label: runningTimer?.taskId === task.id ? 'Stop timer' : 'Start timer',
+              onSelect: () => void startTaskTimer(task),
+            },
             ...taskColumns
               .filter((col) => col !== task.status)
               .map((col) => ({
