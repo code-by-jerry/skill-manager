@@ -6,7 +6,7 @@ service cloud.firestore {
     function allowedEmail() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email in ['you@gmail.com', 'second@gmail.com'];
+        && request.auth.token.email in ['azhagirishankar5@gmail.com', 'divyadharshini146@gmail.com'];
     }
 
     match /users/{uid}/{document=**} {
