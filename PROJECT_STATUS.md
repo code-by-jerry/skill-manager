@@ -1,12 +1,12 @@
 # Loop — Project Status
 
-_Last updated: 2026-11-29 (Phase A complete)_
+_Last updated: 2026-11-29 (Phase B complete)_
 
 Loop is a personal daily workspace: **Study** (learning), **Money** (account book) and
 **Projects** (projects → tasks → subtasks), behind one shell and module switcher.
 
-- Stack: Vite `8.4.0`, React `19.3.1`, TypeScript `7.0.2`, Tailwind CSS `4.3.5`, react-router-dom `7.18.7`, lucide-react `1.82.0`, oxlint `1.95.0`.
-- Data: browser `localStorage` only (`loop-study-v1`, `loop-money-v1`, `loop-projects-v1`, `loop-theme`). No Firebase backend or auth yet.
+- Stack: Vite `8.4.0`, React `19.3.1`, TypeScript `7.0.2`, Tailwind CSS `4.3.5`, react-router-dom `7.18.7`, lucide-react `1.82.0`, oxlint `1.95.0`, Firebase Auth + Firestore SDK (`firebase`).
+- Data: currently still browser `localStorage` (`loop-study-v1`, `loop-money-v1`, `loop-projects-v1`, `loop-theme`) behind repository interfaces; Firebase Auth gate is live.
 - Run: `npm install` → `npm run dev`; checks: `npm run build`, `npm run lint`.
 
 ## Phase tracker (`ANTIGRAVITY_PLAN.md`)
@@ -14,37 +14,36 @@ Loop is a personal daily workspace: **Study** (learning), **Money** (account boo
 | Phase | Scope | Status |
 | --- | --- | --- |
 | **Phase A** | Audit actual state (`A1`); fix Phase 3 edge cases & make Study activity real (`A2`) | ✅ Done |
-| **Phase B** | Firebase project wiring, Google login, allowlist, Firestore rules | ⬜ Next |
-| **Phase C** | Swap the three repositories to Firestore; migrate local data | ⬜ Not started |
+| **Phase B** | Firebase project wiring, Google login, allowlist, Firestore rules | ✅ Done |
+| **Phase C** | Swap the three repositories to Firestore; migrate local data | ⬜ Next |
 | **Phase D** | Deploy to Vercel; PWA basics | ⬜ Not started |
 | **Phase E** | Money depth (loans/EMI, recurring, time field, copy fixes) | ⬜ Not started |
 | **Phase F** | Projects depth + quality pass (tests, error boundary, mobile) | ⬜ Not started |
 
-## What was completed through Phase A
+## What was completed in Phase B
 
-- **Pre-existing build (Phases 1–3, audited in [`STATE_AUDIT.md`](STATE_AUDIT.md)):**
-  - Study persists under `loop-study-v1` with derived skills/goals (`deriveSkill()`, `summarizeGoal()`), Skill/Milestone/Goal CRUD, hostname source auto-detect, `freeResource` flag, Bookmarks, Archive, Activity, and Settings screens.
-  - Cross-module links: `projectId` on money entries, Transactions project filter, Project card/board spend panels, `milestoneId` on tasks, "Create task from milestone", `Learning` badge, milestone completion prompt, and combined Home dashboard at `/` (with Study dashboard at `/study`).
-- **Phase A, Step A2 (completed 2026-11-29):**
-  - Fixed cold-load `?newTask=<milestoneId>` race in `src/pages/projects/ProjectBoardPage.tsx` by waiting for Study's loading state to finish before stripping the URL parameter.
-  - Updated `saveTask` and `moveTask` in `src/store/ProjectsProvider.tsx` to prompt `"Task done — tick the milestone too?"` only when transitioning into `'done'`, not when editing an already-`'done'` task.
-  - Added the `Learning` badge to milestone-linked tasks in the "Next up" list on `src/pages/projects/ProjectsPage.tsx`.
-  - Moved `activityEvents` and `dailyActivity` out of `src/data/mock.ts` into persisted `StudyState` (`loop-study-v1`) with `createEmptyStudyState()`, safe migration for existing `loop-study-v1` stores lacking those fields, and demo-only seed builders (`seedActivityEvents`, `seedDailyActivity` covering historical days prior to the event window).
-  - Recorded `ActivityEvent` entries in `src/store/StudyStoreProvider.tsx` when items are completed, started, bookmarked, or studied (via Today's Focus), and derived `week`, `heatmap`, `streakDays`, `bestStreakDays`, and `todayMinutes` in `src/data/repository.ts` from the persisted events/state.
-  - Added `stripUndefined()` in `src/data/clean.ts` and applied it before writes in all three repositories (`src/data/repository.ts`, `src/data/money/repository.ts`, `src/data/projects/repository.ts`).
+- Installed `firebase` and created [`src/lib/firebase.ts`](src/lib/firebase.ts) initializing Firebase App, Auth, and Firestore with `persistentLocalCache` + `persistentMultipleTabManager()` (and HMR-safe `getApps()` handling).
+- Added runtime env validation (`missingFirebaseEnvKeys`) and [`src/components/auth/FirebaseConfigError.tsx`](src/components/auth/FirebaseConfigError.tsx) to show a clear screen naming any missing `VITE_FIREBASE_*` variable.
+- Added [`.env.example`](.env.example) (all variable names, empty values) and verified `.env.local` is ignored in [`.gitignore`](.gitignore).
+- Implemented [`src/store/auth-context.ts`](src/store/auth-context.ts) and [`src/store/AuthProvider.tsx`](src/store/AuthProvider.tsx) (`useAuth()`, `signInWithPopup`, `signOut`, case-insensitive `VITE_ALLOWED_EMAILS` allowlist, and clear handling for `auth/popup-blocked`, `auth/popup-closed-by-user`, `auth/unauthorized-domain`, and disallowed accounts).
+- Built Google-only [`src/pages/LoginPage.tsx`](src/pages/LoginPage.tsx) and wrapped the app shell in `RequireAuth` inside [`src/App.tsx`](src/App.tsx) so signed-out users redirect to `/login` and return to their original route after login.
+- Added [`src/components/layout/UserAvatar.tsx`](src/components/layout/UserAvatar.tsx) and wired the signed-in user's name/avatar and Sign out action into [`src/components/layout/Sidebar.tsx`](src/components/layout/Sidebar.tsx) and [`src/components/layout/MobileHeader.tsx`](src/components/layout/MobileHeader.tsx).
+- Created [`firestore.rules`](firestore.rules) (`allowedEmail()` with `email_verified == true` + email allowlist + `request.auth.uid == uid`, deny everything else) and documented rules deployment and Vercel authorized domains in [`README.md`](README.md).
+- Repositories and data layer were left untouched (`localStorage` continues to back all modules after sign-in).
 
 ## Known issues / decisions to keep
 
-1. `bookmarkNote` renders on `/bookmarks`, but `ItemComposer` has no input field for it yet.
-2. Cross-module data (`MoneyProvider` reading projects, `ProjectsProvider` reading money entries) loads on provider mount, so edits in one module reflect in the other after remounting (resolved with live Firestore listeners in Phase C).
-3. `HomePage` "Upcoming EMIs" currently projects from the last `emi` money entry (`upcomingEmis()` in `aggregate.ts`); real loan schedule wiring lands in Phase E.
-4. `Today` / month boundaries freeze at mount/load across Home, Study dashboard, and Money pages; no error boundary, no route-level `React.lazy` splitting, no focus trap in dialogs, and no unit tests yet (Phase F).
-5. Three existing `eslint-disable-next-line react-hooks/exhaustive-deps` comments remain untouched in `ItemComposer.tsx`, `MoneyComposer.tsx`, and `TaskComposer.tsx`.
-6. Deleting an item leaves its historical `ActivityEvent` records intact (displayed as "Removed item" on `/activity`).
+1. **Manual owner action before Phase C:** Replace placeholder emails in `firestore.rules` and publish them in **Firebase Console → Firestore Database → Rules**.
+2. All module data still lives in browser `localStorage` until Phase C swaps the repositories to Firestore.
+3. `bookmarkNote` renders on `/bookmarks`, but `ItemComposer` has no input field for it yet.
+4. Cross-module data (`MoneyProvider` reading projects, `ProjectsProvider` reading money entries) loads on provider mount until live Firestore listeners land in Phase C.
+5. `HomePage` "Upcoming EMIs" projects from the last `emi` money entry (`upcomingEmis()`); real loan schedule wiring lands in Phase E.
+6. `Today` / month boundaries freeze at mount/load; no error boundary, no route-level `React.lazy` splitting, no focus trap in dialogs, and no unit tests yet (Phase F).
+7. Three existing `eslint-disable-next-line react-hooks/exhaustive-deps` comments remain untouched in `ItemComposer.tsx`, `MoneyComposer.tsx`, and `TaskComposer.tsx`.
 
 ## Exact next step
 
-**PHASE B — Firebase setup and auth** (do not start until the owner says `"next"`):
-1. **B1 (Owner prerequisites):** Create a Firebase project (free Spark plan), register a Web app, enable Google Auth, create Firestore (production mode), and supply `.env.local` values + `VITE_ALLOWED_EMAILS`.
-2. **B2 (Implementation):** Install `firebase`, create `src/lib/firebase.ts` (persistent local cache + multi-tab manager), `.env.example`, `src/store/AuthProvider.tsx` (`useAuth`), `/login` page with allowlist enforcement, route guard, and sidebar/mobile avatar + Sign out action.
-3. **B3 (Security rules):** Create `firestore.rules` restricting `users/{uid}/{document=**}` to allowlisted emails matching `request.auth.uid == uid`.
+**PHASE C — Firestore repositories and data migration** (do not start until the owner says `"next"`):
+1. Map all collections under `users/{uid}/...` (`moneyEntries`, `projects`, `tasks`, `learningItems`, `skills`, `milestones`, `goals`, `focusTasks`, `activityEvents`, `meta/settings`, `meta/migration`).
+2. Swap `studyApi`, `moneyApi`, and `projectsApi` to Firestore while preserving repository signatures (bounded queries, batched writes, `onSnapshot` where appropriate, `stripUndefined`).
+3. Keep new accounts empty (no auto-seeding), add explicit "Load demo data" / "Clear all data" / one-time localStorage import (`loop-money-v1`, `loop-projects-v1`, `loop-study-v1`) / JSON export & import in Settings.

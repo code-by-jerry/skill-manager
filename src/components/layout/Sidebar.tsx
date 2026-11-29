@@ -1,10 +1,12 @@
-import { Settings } from 'lucide-react'
+import { LogOut, Settings } from 'lucide-react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { cn } from '../../lib/cn'
 import { moduleForPath, modules } from '../../lib/modules'
+import { useAuth } from '../../store/auth-context'
 import { useStudy } from '../../store/study-context'
 import { Skeleton } from '../ui/skeleton'
 import { ThemeToggle } from './ThemeToggle'
+import { UserAvatar } from './UserAvatar'
 
 const navLinkClass = (isActive: boolean) =>
   cn(
@@ -16,10 +18,13 @@ const navLinkClass = (isActive: boolean) =>
 
 export function Sidebar() {
   const { dashboard, counts } = useStudy()
+  const { user, signOut } = useAuth()
   const { pathname } = useLocation()
   const active = moduleForPath(pathname)
   const profile = dashboard?.profile
   const unread = { learning: counts.learning, bookmarks: counts.bookmarks, archived: counts.archived }
+  const displayName = user?.displayName || profile?.name || user?.email || 'Account'
+  const secondaryLine = user?.email || profile?.role || ''
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-line bg-canvas lg:flex">
@@ -125,22 +130,40 @@ export function Sidebar() {
         </div>
 
         <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-line bg-surface px-2.5 py-2 shadow-card">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent-ink">
-            {profile?.initials ?? '·'}
-          </span>
-          <div className="min-w-0 flex-1">
-            {profile ? (
-              <>
-                <p className="truncate text-[12.5px] font-medium leading-tight">{profile.name}</p>
-                <p className="mt-0.5 truncate text-[10.5px] leading-tight text-muted">{profile.role}</p>
-              </>
-            ) : (
-              <>
+          {user || profile ? (
+            <>
+              <UserAvatar
+                name={user?.displayName ?? profile?.name}
+                email={user?.email}
+                photoURL={user?.photoURL}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12.5px] font-medium leading-tight">{displayName}</p>
+                {secondaryLine ? (
+                  <p className="mt-0.5 truncate text-[10.5px] leading-tight text-muted">
+                    {secondaryLine}
+                  </p>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                aria-label="Sign out"
+                title="Sign out"
+                className="grid size-7 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-soft hover:text-ink"
+              >
+                <LogOut className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <>
+              <Skeleton className="size-8 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1">
                 <Skeleton className="h-3 w-24" />
                 <Skeleton className="mt-1.5 h-2.5 w-32" />
-              </>
-            )}
-          </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </aside>

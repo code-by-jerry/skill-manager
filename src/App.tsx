@@ -1,10 +1,15 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { FirebaseConfigError } from './components/auth/FirebaseConfigError'
 import { AppShell } from './components/layout/AppShell'
+import { Card } from './components/ui/card'
+import { Skeleton } from './components/ui/skeleton'
+import { firebaseReady, missingFirebaseEnvKeys } from './lib/firebase'
 import { ActivityPage } from './pages/ActivityPage'
 import { ArchivePage } from './pages/ArchivePage'
 import { BookmarksPage } from './pages/BookmarksPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { HomePage } from './pages/HomePage'
+import { LoginPage } from './pages/LoginPage'
 import { MyLearningPage } from './pages/MyLearningPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SkillDetailPage } from './pages/SkillDetailPage'
@@ -17,6 +22,8 @@ import { MoneyTransactionsPage } from './pages/money/MoneyTransactionsPage'
 import { MoneyWeeklyPage } from './pages/money/MoneyWeeklyPage'
 import { ProjectBoardPage } from './pages/projects/ProjectBoardPage'
 import { ProjectsPage } from './pages/projects/ProjectsPage'
+import { AuthProvider } from './store/AuthProvider'
+import { useAuth } from './store/auth-context'
 import { ComposerProvider } from './store/ComposerProvider'
 import { HomeProvider } from './store/HomeProvider'
 import { MoneyProvider } from './store/MoneyProvider'
@@ -24,47 +31,83 @@ import { ProjectsProvider } from './store/ProjectsProvider'
 import { StudyStoreProvider } from './store/StudyStoreProvider'
 import { ThemeProvider } from './store/ThemeProvider'
 
+function RequireAuth() {
+  const { user, loading } = useAuth()
+  const location = useLocation()
+
+  if (loading) {
+    return (
+      <div className="grid min-h-dvh place-items-center bg-canvas px-4">
+        <Card className="w-full max-w-[360px] p-6" aria-busy="true" aria-label="Loading session">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="mt-3 h-6 w-44" />
+          <Skeleton className="mt-4 h-3 w-full" />
+        </Card>
+      </div>
+    )
+  }
+
+  if (!user) {
+    const from = `${location.pathname}${location.search}${location.hash}`
+    return <Navigate to="/login" replace state={{ from }} />
+  }
+
+  return (
+    <StudyStoreProvider>
+      <ComposerProvider>
+        <Outlet />
+      </ComposerProvider>
+    </StudyStoreProvider>
+  )
+}
+
 export default function App() {
   return (
     <ThemeProvider>
-      <StudyStoreProvider>
+      {!firebaseReady ? (
+        <FirebaseConfigError missingKeys={missingFirebaseEnvKeys} />
+      ) : (
         <BrowserRouter>
-          <ComposerProvider>
+          <AuthProvider>
             <Routes>
-              <Route element={<AppShell />}>
-                <Route element={<HomeProvider />}>
-                  <Route index element={<HomePage />} />
+              <Route path="/login" element={<LoginPage />} />
+
+              <Route element={<RequireAuth />}>
+                <Route element={<AppShell />}>
+                  <Route element={<HomeProvider />}>
+                    <Route index element={<HomePage />} />
+                  </Route>
+
+                  <Route path="study" element={<DashboardPage />} />
+                  <Route path="learning" element={<MyLearningPage />} />
+                  <Route path="skills" element={<SkillsPage />} />
+                  <Route path="skills/:id" element={<SkillDetailPage />} />
+                  <Route path="bookmarks" element={<BookmarksPage />} />
+                  <Route path="archive" element={<ArchivePage />} />
+                  <Route path="activity" element={<ActivityPage />} />
+                  <Route path="settings" element={<SettingsPage />} />
+
+                  <Route path="money" element={<MoneyProvider />}>
+                    <Route index element={<MoneyOverviewPage />} />
+                    <Route path="transactions" element={<MoneyTransactionsPage />} />
+                    <Route path="daily" element={<MoneyDailyPage />} />
+                    <Route path="weekly" element={<MoneyWeeklyPage />} />
+                    <Route path="monthly" element={<MoneyMonthlyPage />} />
+                    <Route path="reports" element={<MoneyReportsPage />} />
+                  </Route>
+
+                  <Route path="projects" element={<ProjectsProvider />}>
+                    <Route index element={<ProjectsPage />} />
+                    <Route path="board" element={<ProjectBoardPage />} />
+                  </Route>
+
+                  <Route path="*" element={<Navigate to="/" replace />} />
                 </Route>
-
-                <Route path="study" element={<DashboardPage />} />
-                <Route path="learning" element={<MyLearningPage />} />
-                <Route path="skills" element={<SkillsPage />} />
-                <Route path="skills/:id" element={<SkillDetailPage />} />
-                <Route path="bookmarks" element={<BookmarksPage />} />
-                <Route path="archive" element={<ArchivePage />} />
-                <Route path="activity" element={<ActivityPage />} />
-                <Route path="settings" element={<SettingsPage />} />
-
-                <Route path="money" element={<MoneyProvider />}>
-                  <Route index element={<MoneyOverviewPage />} />
-                  <Route path="transactions" element={<MoneyTransactionsPage />} />
-                  <Route path="daily" element={<MoneyDailyPage />} />
-                  <Route path="weekly" element={<MoneyWeeklyPage />} />
-                  <Route path="monthly" element={<MoneyMonthlyPage />} />
-                  <Route path="reports" element={<MoneyReportsPage />} />
-                </Route>
-
-                <Route path="projects" element={<ProjectsProvider />}>
-                  <Route index element={<ProjectsPage />} />
-                  <Route path="board" element={<ProjectBoardPage />} />
-                </Route>
-
-                <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>
-          </ComposerProvider>
+          </AuthProvider>
         </BrowserRouter>
-      </StudyStoreProvider>
+      )}
     </ThemeProvider>
   )
 }

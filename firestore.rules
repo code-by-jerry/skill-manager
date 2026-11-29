@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Replace the placeholder emails below with the 1-2 Google accounts
+    // listed in VITE_ALLOWED_EMAILS before pasting into Firebase Console.
+    function allowedEmail() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['you@gmail.com', 'second@gmail.com'];
+    }
+
+    match /users/{uid}/{document=**} {
+      allow read, write: if allowedEmail() && request.auth.uid == uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
