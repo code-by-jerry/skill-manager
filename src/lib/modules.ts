@@ -1,0 +1,83 @@
+import {
+  Archive,
+  Bookmark,
+  Calendar,
+  CalendarDays,
+  CalendarRange,
+  FolderKanban,
+  History,
+  LayoutDashboard,
+  Library,
+  ListChecks,
+  Receipt,
+  Sparkles,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+
+export type ModuleId = 'study' | 'money' | 'projects'
+
+export interface ModuleNavItem {
+  to: string
+  label: string
+  icon: LucideIcon
+  end?: boolean
+  countKey?: 'learning' | 'bookmarks' | 'archived'
+}
+
+export interface WorkspaceModule {
+  id: ModuleId
+  label: string
+  tagline: string
+  /** Landing route — also the active check for the module. */
+  base: string
+  items: ModuleNavItem[]
+}
+
+export const modules: WorkspaceModule[] = [
+  {
+    id: 'study',
+    label: 'Study',
+    tagline: 'Study & upskilling',
+    base: '/',
+    items: [
+      { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/learning', label: 'My Learning', icon: Library, countKey: 'learning' },
+      { to: '/skills', label: 'Skills', icon: Sparkles },
+      { to: '/bookmarks', label: 'Bookmarks', icon: Bookmark, countKey: 'bookmarks' },
+      { to: '/archive', label: 'Archive', icon: Archive, countKey: 'archived' },
+      { to: '/activity', label: 'Activity', icon: History },
+    ],
+  },
+  {
+    id: 'money',
+    label: 'Money',
+    tagline: 'Daily account book',
+    base: '/money',
+    items: [
+      { to: '/money', label: 'Overview', icon: Wallet, end: true },
+      { to: '/money/transactions', label: 'Transactions', icon: Receipt },
+      { to: '/money/daily', label: 'Daily', icon: CalendarDays },
+      { to: '/money/weekly', label: 'Weekly', icon: CalendarRange },
+      { to: '/money/monthly', label: 'Monthly', icon: Calendar },
+      { to: '/money/reports', label: 'Reports', icon: TrendingUp },
+    ],
+  },
+  {
+    id: 'projects',
+    label: 'Projects',
+    tagline: 'Projects & tasks',
+    base: '/projects',
+    items: [
+      { to: '/projects', label: 'Projects', icon: FolderKanban, end: true },
+      { to: '/projects/board', label: 'Board', icon: ListChecks },
+    ],
+  },
+]
+
+export function moduleForPath(pathname: string): WorkspaceModule {
+  if (pathname === '/money' || pathname.startsWith('/money/')) return modules[1]
+  if (pathname === '/projects' || pathname.startsWith('/projects/')) return modules[2]
+  return modules[0]
+}

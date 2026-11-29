@@ -15,6 +15,25 @@ export function parseISODate(value: string) {
   return new Date(year, month - 1, day)
 }
 
+export function startOfMonth(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), 1)
+}
+
+/** First day of the month, `months` away from `date` (negative goes back). */
+export function addMonths(date: Date, months: number) {
+  return new Date(date.getFullYear(), date.getMonth() + months, 1)
+}
+
+/** 'YYYY-MM' key, useful for month buckets. */
+export function monthKey(date: Date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`
+}
+
+export function fromMonthKey(key: string) {
+  const [year, month] = key.split('-').map(Number)
+  return new Date(year, month - 1, 1)
+}
+
 export function addDays(date: Date, days: number) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
 }

@@ -183,6 +183,41 @@ function buildDashboard(): DashboardData {
   }
 }
 
+/**
+ * Re-derives the dashboard's item-based numbers from the current item list, so
+ * local edits (moving, completing, bookmarking) stay consistent everywhere.
+ */
+export function withItems(dashboard: DashboardData, items: LearningItem[]): DashboardData {
+  const active = items.filter((entry) => entry.status !== 'archived')
+  const weekStart = startOfWeek(new Date())
+  const nextWeekStart = addDays(weekStart, 7)
+  const lastWeekStart = addDays(weekStart, -7)
+  const completedThisWeek = countCompletedBetween(items, weekStart, nextWeekStart)
+  const bookmarked = items
+    .filter((entry) => entry.bookmarked && entry.bookmarkedAt)
+    .sort((a, b) => (b.bookmarkedAt ?? '').localeCompare(a.bookmarkedAt ?? ''))
+
+  return {
+    ...dashboard,
+    stats: {
+      ...dashboard.stats,
+      completedThisWeek,
+      completedDelta: completedThisWeek - countCompletedBetween(items, lastWeekStart, weekStart),
+      inProgress: active.filter((entry) => entry.status === 'in-progress').length,
+    },
+    continueLearning: active
+      .filter((entry) => entry.status === 'in-progress')
+      .sort((a, b) => b.progress - a.progress)
+      .slice(0, 4),
+    bookmarks: bookmarked.slice(0, 4),
+    counts: {
+      learning: active.length,
+      bookmarks: bookmarked.length,
+      archived: items.filter((entry) => entry.status === 'archived').length,
+    },
+  }
+}
+
 export const studyApi = {
   getDashboard: (): Promise<DashboardData> => respond(buildDashboard()),
 

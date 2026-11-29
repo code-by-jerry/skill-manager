@@ -1,35 +1,10 @@
-import {
-  Archive,
-  Bookmark,
-  History,
-  LayoutDashboard,
-  Library,
-  Settings,
-  Sparkles,
-} from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
-import { Link, NavLink } from 'react-router-dom'
+import { Settings } from 'lucide-react'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { cn } from '../../lib/cn'
+import { moduleForPath, modules } from '../../lib/modules'
 import { useStudy } from '../../store/study-context'
 import { Skeleton } from '../ui/skeleton'
 import { ThemeToggle } from './ThemeToggle'
-
-type NavItem = {
-  to: string
-  label: string
-  icon: LucideIcon
-  end?: boolean
-  countKey?: 'learning' | 'bookmarks' | 'archived'
-}
-
-const navItems: NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/learning', label: 'My Learning', icon: Library, countKey: 'learning' },
-  { to: '/skills', label: 'Skills', icon: Sparkles },
-  { to: '/bookmarks', label: 'Bookmarks', icon: Bookmark, countKey: 'bookmarks' },
-  { to: '/archive', label: 'Archive', icon: Archive, countKey: 'archived' },
-  { to: '/activity', label: 'Activity', icon: History },
-]
 
 const navLinkClass = (isActive: boolean) =>
   cn(
@@ -41,36 +16,66 @@ const navLinkClass = (isActive: boolean) =>
 
 export function Sidebar() {
   const { dashboard, counts } = useStudy()
+  const { pathname } = useLocation()
+  const active = moduleForPath(pathname)
   const profile = dashboard?.profile
+  const unread = { learning: counts.learning, bookmarks: counts.bookmarks, archived: counts.archived }
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-line bg-canvas lg:flex">
-      <div className="px-5 pb-7 pt-6">
+      <div className="px-5 pb-5 pt-6">
         <Link
           to="/"
           className="inline-flex items-center gap-2.5 rounded-xl transition-opacity hover:opacity-90"
-          aria-label="Loop — dashboard"
+          aria-label="Loop — home"
         >
           <span className="grid size-9 place-items-center rounded-[11px] bg-accent text-[15px] font-semibold text-white shadow-card dark:text-[#15132e]">
             L
           </span>
           <span className="leading-tight">
             <span className="block text-[15px] font-semibold tracking-[-0.02em]">Loop</span>
-            <span className="block text-[11px] text-muted">Study &amp; upskilling</span>
+            <span className="block text-[11px] text-muted">{active.tagline}</span>
           </span>
         </Link>
+
+        <nav aria-label="Workspaces" className="mt-5 grid grid-cols-3 gap-1 rounded-xl border border-line bg-soft/60 p-1">
+          {modules.map((module) => {
+            const isActive = module.id === active.id
+
+            return (
+              <Link
+                key={module.id}
+                to={module.base}
+                aria-current={isActive ? 'page' : undefined}
+                className={cn(
+                  'flex h-8 items-center justify-center rounded-lg text-[11.5px] font-medium transition-all duration-200',
+                  isActive
+                    ? 'bg-surface text-ink shadow-card'
+                    : 'text-muted hover:text-ink',
+                )}
+              >
+                {module.label}
+              </Link>
+            )
+          })}
+        </nav>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3">
         <p className="px-3 pb-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted/80">
-          Workspace
+          {active.label}
         </p>
-        <nav className="space-y-0.5" aria-label="Main">
-          {navItems.map((item) => {
-            const count = item.countKey ? counts[item.countKey] : 0
+        <nav className="space-y-0.5" aria-label={`${active.label} navigation`}>
+          {active.items.map((item) => {
+            const count = item.countKey ? unread[item.countKey] : 0
 
             return (
-              <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => navLinkClass(isActive)}>
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => navLinkClass(isActive)}
+              >
                 {({ isActive }) => (
                   <>
                     <item.icon

@@ -35,6 +35,18 @@ export interface LearningItem {
   bookmarkNote?: string
 }
 
+export interface LearningItemDraft {
+  title: string
+  type: ItemType
+  skillId: string
+  status: ItemStatus
+  priority: Priority
+  estimatedMinutes: number
+  dueDate: string | null
+  sourceUrl: string
+  notes: string
+}
+
 export interface Skill {
   id: string
   name: string
@@ -43,6 +55,13 @@ export interface Skill {
   progress: number
   hoursInvested: number
   itemsCompleted: number
+  goal: string
+  targetDate: string
+}
+
+export interface SkillDraft {
+  name: string
+  level: SkillLevel
   goal: string
   targetDate: string
 }

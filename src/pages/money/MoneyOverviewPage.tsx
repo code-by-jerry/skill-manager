@@ -1,0 +1,308 @@
+import { ArrowRight, Plus } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { InOutBars, InOutLegend } from '../../components/money/charts'
+import { MoneyEntryRow } from '../../components/money/MoneyEntryRow'
+import { MoneyError, MoneyPageSkeleton } from '../../components/money/MoneyStates'
+import { MoneyStat } from '../../components/money/MoneyStat'
+import { MonthStepper } from '../../components/money/Steppers'
+import { Card, CardHeader } from '../../components/ui/card'
+import { EmptyState } from '../../components/ui/empty-state'
+import { addDays, addMonths, startOfMonth, startOfWeek, toISODate } from '../../lib/date'
+import {
+  entriesOn,
+  inRange,
+  peopleLedger,
+  spendBreakdown,
+  totalsFor,
+} from '../../lib/money/aggregate'
+import { formatCompactMoney, formatMoney } from '../../lib/money/format'
+import { useMoney } from '../../store/money-context'
+import { Wallet } from 'lucide-react'
+
+export function MoneyOverviewPage() {
+  const { status, entries, reload, openComposer, deleteEntry } = useMoney()
+  const [month, setMonth] = useState(startOfMonth(new Date()))
+
+  const monthEntries = useMemo(
+    () => inRange(entries, month, addMonths(month, 1)),
+    [entries, month],
+  )
+  const totals = useMemo(() => totalsFor(monthEntries), [monthEntries])
+  const allTime = useMemo(() => totalsFor(entries), [entries])
+
+  const todayKey = toISODate(new Date())
+  const today = useMemo(() => totalsFor(entriesOn(entries, todayKey)), [entries, todayKey])
+
+  const weeks = useMemo(() => {
+    const thisWeek = startOfWeek(new Date())
+    return Array.from({ length: 8 }, (_, index) => {
+      const start = addDays(thisWeek, (index - 7) * 7)
+      const weekTotals = totalsFor(inRange(entries, start, addDays(start, 7)))
+      return {
+        label: start.toLocaleDateString('en-US', { day: 'numeric', month: 'short' }),
+        in: weekTotals.in,
+        out: weekTotals.out,
+        highlight: index === 7,
+      }
+    })
+  }, [entries])
+
+  const categories = useMemo(() => spendBreakdown(monthEntries).slice(0, 5), [monthEntries])
+  const recent = useMemo(
+    () => [...entries].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 7),
+    [entries],
+  )
+  const people = useMemo(() => peopleLedger(entries), [entries])
+
+  if (status === 'loading' && entries.length === 0) return <MoneyPageSkeleton />
+  if (status === 'error' && entries.length === 0) return <MoneyError onRetry={reload} />
+
+  return (
+    <div className="animate-rise">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+            Money
+          </p>
+          <h1 className="mt-2 text-[28px] font-semibold leading-[1.1] tracking-[-0.035em] sm:text-[32px]">
+            Overview
+          </h1>
+          <p className="mt-2 max-w-md text-[13px] leading-relaxed text-ink-soft">
+            {totals.count === 0
+              ? 'Nothing recorded this month yet — one entry is enough to start.'
+              : `${totals.count} entries this month · net ${formatMoney(totals.net)}.`}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <MonthStepper month={month} onChange={setMonth} />
+          <button
+            type="button"
+            onClick={() => openComposer()}
+            className="inline-flex h-[38px] items-center gap-2 rounded-xl bg-accent px-3.5 text-[12.5px] font-semibold text-white shadow-card transition-colors duration-200 hover:bg-accent-hover dark:text-[#15132e]"
+          >
+            <Plus className="size-4" strokeWidth={2.3} aria-hidden="true" />
+            Add entry
+            <kbd className="ml-0.5 hidden rounded border border-white/25 px-1 text-[10px] font-medium text-white/80 sm:inline dark:border-[#15132e]/25 dark:text-[#15132e]/70">
+              N
+            </kbd>
+          </button>
+        </div>
+      </header>
+
+      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        <MoneyStat
+          label="Money in"
+          value={formatMoney(totals.in)}
+          note={`${monthEntries.filter((entry) => entry.direction === 'in').length} entries in`}
+          tone="success"
+        />
+        <MoneyStat
+          label="Money out"
+          value={formatMoney(totals.out)}
+          note={`${monthEntries.filter((entry) => entry.direction === 'out').length} entries out`}
+          tone="danger"
+        />
+        <MoneyStat
+          label="Net this month"
+          value={formatMoney(totals.net)}
+          note={`${Math.round(totals.savingsRate * 100)}% of income kept`}
+          tone={totals.net >= 0 ? 'success' : 'danger'}
+        />
+        <MoneyStat
+          label="Balance"
+          value={formatMoney(allTime.net)}
+          note="everything in, minus everything out"
+        />
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader
+            title="Money in vs out"
+            description="The last eight weeks, Monday to Sunday."
+            action={<InOutLegend />}
+          />
+          <div className="px-5 pb-5 pt-6">
+            <InOutBars points={weeks} />
+          </div>
+        </Card>
+
+        <Card className="flex flex-col p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold tracking-[-0.015em]">Today</h2>
+              <p className="mt-1 text-[12px] text-muted">
+                {new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'short' })}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openComposer()}
+              className="inline-flex h-8 items-center gap-1 rounded-xl border border-line px-2.5 text-[11.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+            >
+              <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
+              Add
+            </button>
+          </div>
+
+          <dl className="mt-4 flex flex-1 flex-col justify-center gap-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <dt className="text-[12px] text-muted">Money in</dt>
+              <dd className="text-[13px] font-semibold tabular-nums text-success">
+                {formatMoney(today.in)}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <dt className="text-[12px] text-muted">Money out</dt>
+              <dd className="text-[13px] font-semibold tabular-nums text-danger">
+                {formatMoney(today.out)}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-2 border-t border-line/70 pt-3">
+              <dt className="text-[12px] font-medium text-ink-soft">Net</dt>
+              <dd className="text-[15px] font-semibold tabular-nums">{formatMoney(today.net)}</dd>
+            </div>
+          </dl>
+
+          <p className="mt-3 text-[10.5px] text-muted">
+            {today.count === 0
+              ? 'Nothing yet today — a quiet day.'
+              : `${today.count} ${today.count === 1 ? 'entry' : 'entries'} recorded.`}
+          </p>
+        </Card>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <Card>
+          <CardHeader
+            title="Where it went"
+            description={`Top categories in ${month.toLocaleDateString('en-US', { month: 'long' })}.`}
+          />
+          {categories.length === 0 ? (
+            <EmptyState
+              icon={Wallet}
+              title="No spending yet"
+              description="Once you record an expense, its category shows up here."
+              className="py-8"
+            />
+          ) : (
+            <ul className="space-y-3 px-5 pb-5 pt-4">
+              {categories.map((category) => (
+                <li key={category.key}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-[12.5px] font-medium">{category.label}</span>
+                    <span className="shrink-0 text-[11.5px] tabular-nums text-muted">
+                      {formatCompactMoney(category.amount)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-soft">
+                    <div
+                      className="h-full rounded-full bg-accent/70"
+                      style={{ width: `${Math.max(category.share * 100, 2)}%` }}
+                    />
+                  </div>
+                  <p className="mt-1 text-[10px] text-muted">
+                    {Math.round(category.share * 100)}% · {category.count}{' '}
+                    {category.count === 1 ? 'entry' : 'entries'}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader
+            title="Recent"
+            description="The last few things that moved."
+            action={
+              <Link
+                to="/money/transactions"
+                className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11.5px] font-medium text-muted transition-colors hover:text-accent-ink"
+              >
+                View all
+                <ArrowRight className="size-3" aria-hidden="true" />
+              </Link>
+            }
+          />
+          <div className="px-3 pb-3 pt-2">
+            {recent.length === 0 ? (
+              <EmptyState
+                icon={Wallet}
+                title="An empty book"
+                description="Add your first entry — salary, chai, anything."
+                className="py-8"
+                action={
+                  <button
+                    type="button"
+                    onClick={() => openComposer()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-accent-hover dark:text-[#15132e]"
+                  >
+                    Add entry
+                  </button>
+                }
+              />
+            ) : (
+              <ul>
+                {recent.map((entry) => (
+                  <li key={entry.id}>
+                    <MoneyEntryRow
+                      entry={entry}
+                      onEdit={(item) => openComposer({ entryId: item.id })}
+                      onDelete={(item) => deleteEntry(item.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Card>
+      </div>
+
+      <Card className="mt-4">
+        <CardHeader
+          title="People"
+          description="Money lent is not spending, and money borrowed is not income."
+        />
+        <div className="grid gap-5 px-5 pb-5 pt-3 sm:grid-cols-2">
+          <div>
+            <p className="text-[11px] font-medium text-muted">Owes you</p>
+            {people.receivables.length === 0 ? (
+              <p className="mt-2 text-[12px] text-muted">Nobody at the moment.</p>
+            ) : (
+              <ul className="mt-2 space-y-1.5">
+                {people.receivables.map((person) => (
+                  <li key={person.person} className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-[12.5px] font-medium">{person.person}</span>
+                    <span className="shrink-0 text-[12px] font-semibold tabular-nums text-success">
+                      {formatMoney(person.balance)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-muted">You owe</p>
+            {people.payables.length === 0 ? (
+              <p className="mt-2 text-[12px] text-muted">All clear here.</p>
+            ) : (
+              <ul className="mt-2 space-y-1.5">
+                {people.payables.map((person) => (
+                  <li key={person.person} className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-[12.5px] font-medium">{person.person}</span>
+                    <span className="shrink-0 text-[12px] font-semibold tabular-nums text-warning">
+                      {formatMoney(person.balance)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </Card>
+    </div>
+  )
+}
