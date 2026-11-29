@@ -41,6 +41,8 @@ export interface MoneyEntry {
   id: string
   /** 'YYYY-MM-DD' */
   date: string
+  /** Optional 'HH:mm' 24h time */
+  time?: string
   direction: MoneyDirection
   kind: MoneyKind
   /** Only meaningful for kind === 'expense'. */
@@ -53,11 +55,14 @@ export interface MoneyEntry {
   person?: string
   /** Optional link to a project, for project spend. */
   projectId?: string
+  /** Optional link to a Loan when kind === 'emi'. */
+  loanId?: string
   createdAt: string
 }
 
 export interface MoneyEntryDraft {
   date: string
+  time?: string
   direction: MoneyDirection
   kind: MoneyKind
   category: SpendCategory
@@ -67,6 +72,69 @@ export interface MoneyEntryDraft {
   person: string
   /** Empty string means "no project". */
   projectId: string
+  /** Empty string means "no loan". */
+  loanId?: string
 }
 
 export type MoneyKindGroup = 'income' | 'expense' | 'receivable' | 'payable' | 'transfer'
+
+export type LoanStatus = 'active' | 'closed'
+
+export interface Loan {
+  id: string
+  name: string
+  lender: string
+  principal: number
+  emiAmount: number
+  /** 1-31 */
+  dayOfMonth: number
+  totalEmis: number
+  paidEmis: number
+  /** 'YYYY-MM-DD' */
+  startDate: string
+  status: LoanStatus
+  createdAt: string
+}
+
+export interface LoanDraft {
+  name: string
+  lender: string
+  principal: number
+  emiAmount: number
+  dayOfMonth: number
+  totalEmis: number
+  paidEmis: number
+  startDate: string
+  status: LoanStatus
+}
+
+export interface RecurringEntry {
+  id: string
+  kind: MoneyKind
+  direction: MoneyDirection
+  category?: SpendCategory
+  method: MoneyMethod
+  amount: number
+  note?: string
+  person?: string
+  projectId?: string
+  /** 1-31 */
+  dayOfMonth: number
+  active: boolean
+  /** 'YYYY-MM' of the last generated month, or null if never generated. */
+  lastGeneratedMonth: string | null
+  createdAt: string
+}
+
+export interface RecurringDraft {
+  kind: MoneyKind
+  direction: MoneyDirection
+  category: SpendCategory
+  method: MoneyMethod
+  amount: number
+  note: string
+  person: string
+  projectId: string
+  dayOfMonth: number
+  active: boolean
+}

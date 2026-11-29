@@ -8,7 +8,7 @@ import { DayStepper } from '../../components/money/Steppers'
 import { Card, CardHeader } from '../../components/ui/card'
 import { EmptyState } from '../../components/ui/empty-state'
 import { addDays, toISODate } from '../../lib/date'
-import { dailySeries, entriesOn, totalsFor } from '../../lib/money/aggregate'
+import { compareEntriesWithinDay, dailySeries, entriesOn, totalsFor } from '../../lib/money/aggregate'
 import { formatMoney } from '../../lib/money/format'
 import { useMoney } from '../../store/money-context'
 
@@ -18,7 +18,7 @@ export function MoneyDailyPage() {
 
   const key = toISODate(date)
   const dayEntries = useMemo(
-    () => entriesOn(entries, key).sort((a, b) => b.amount - a.amount),
+    () => [...entriesOn(entries, key)].sort(compareEntriesWithinDay),
     [entries, key],
   )
   const totals = useMemo(() => totalsFor(dayEntries), [dayEntries])
@@ -78,7 +78,11 @@ export function MoneyDailyPage() {
         <Card className="lg:col-span-2">
           <CardHeader
             title={isToday ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' })}
-            description={dayEntries.length === 0 ? 'Nothing recorded on this day.' : 'Sorted by amount, largest first.'}
+            description={
+              dayEntries.length === 0
+                ? 'Nothing recorded on this day.'
+                : 'Sorted by time, with untimed entries last.'
+            }
             action={
               <button
                 type="button"

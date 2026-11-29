@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
+import { loansApi } from '../data/money/loansRepository'
+import { recurringApi } from '../data/money/recurringRepository'
 import { defaultMoneyWindowStart, moneyApi } from '../data/money/repository'
-import type { MoneyEntry } from '../data/money/types'
+import type { Loan, MoneyEntry, RecurringEntry } from '../data/money/types'
+import { monthKey, toISODate } from '../lib/date'
+import { canMarkLoanEmiPaid, clampedMonthDate } from '../lib/money/loans'
 import { useAuth } from './auth-context'
 import { useComposer } from './composer-context'
 import type {
@@ -39,7 +43,11 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
   const [windowStart] = useState(() => defaultMoneyWindowStart())
   const [recentEntries, setRecentEntries] = useState<MoneyEntry[]>([])
   const [olderEntries, setOlderEntries] = useState<MoneyEntry[]>([])
-  const [status, setStatus] = useState<MoneyStatus>('loading')
+  const [loans, setLoans] = useState<Loan[]>([])
+  const [recurring, setRecurring] = useState<RecurringEntry[]>([])
+  const [entriesStatus, setEntriesStatus] = useState<MoneyStatus>('loading')
+  const [loansStatus, setLoansStatus] = useState<MoneyStatus>('loading')
+  const [recurringStatus, setRecurringStatus] = useState<MoneyStatus>('loading')
   const [retryKey, setRetryKey] = useState(0)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [hasOlderEntries, setHasOlderEntries] = useState(true)
@@ -51,19 +59,50 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!uid) return
 
-    const unsubscribe = moneyApi.subscribe(
+    const unsubEntries = moneyApi.subscribe(
       (loaded) => {
         setRecentEntries(loaded)
-        setStatus('ready')
+        setEntriesStatus('ready')
       },
       () => {
-        setStatus('error')
+        setEntriesStatus('error')
       },
       windowStart,
     )
 
-    return unsubscribe
+    const unsubLoans = loansApi.subscribe(
+      (loaded) => {
+        setLoans(loaded)
+        setLoansStatus('ready')
+      },
+      () => {
+        setLoansStatus('error')
+      },
+    )
+
+    const unsubRecurring = recurringApi.subscribe(
+      (loaded) => {
+        setRecurring(loaded)
+        setRecurringStatus('ready')
+      },
+      () => {
+        setRecurringStatus('error')
+      },
+    )
+
+    return () => {
+      unsubEntries()
+      unsubLoans()
+      unsubRecurring()
+    }
   }, [uid, windowStart, retryKey])
+
+  const status: MoneyStatus =
+    entriesStatus === 'error' || loansStatus === 'error' || recurringStatus === 'error'
+      ? 'error'
+      : entriesStatus === 'loading' || loansStatus === 'loading' || recurringStatus === 'loading'
+        ? 'loading'
+        : 'ready'
 
   const entries = useMemo(
     () => mergeEntries(olderEntries, recentEntries),
@@ -71,7 +110,9 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
   )
 
   const reload = useCallback(() => {
-    setStatus('loading')
+    setEntriesStatus('loading')
+    setLoansStatus('loading')
+    setRecurringStatus('loading')
     setRetryKey((current) => current + 1)
   }, [])
 
@@ -113,6 +154,7 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
       const entry: MoneyEntry = {
         id: `mny-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         date: draft.date,
+        time: (draft.time ?? '').trim() || undefined,
         direction: draft.direction,
         kind: draft.kind,
         category: draft.kind === 'expense' ? draft.category : undefined,
@@ -121,6 +163,7 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
         note: draft.note.trim() || undefined,
         person: draft.person.trim() || undefined,
         projectId: draft.projectId || undefined,
+        loanId: draft.kind === 'emi' ? draft.loanId || undefined : undefined,
         createdAt: new Date().toISOString(),
       }
 
@@ -150,6 +193,7 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
       const updated: MoneyEntry = {
         ...previous,
         date: draft.date,
+        time: (draft.time ?? '').trim() || undefined,
         direction: draft.direction,
         kind: draft.kind,
         category: draft.kind === 'expense' ? draft.category : undefined,
@@ -158,6 +202,7 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
         note: draft.note.trim() || undefined,
         person: draft.person.trim() || undefined,
         projectId: draft.projectId || undefined,
+        loanId: draft.kind === 'emi' ? draft.loanId || undefined : undefined,
       }
 
       const wasRecent = recentEntries.some((item) => item.id === entryId)
@@ -218,11 +263,15 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
       const previous = entries.find((item) => item.id === entryId)
       if (!previous) return
       const wasRecent = recentEntries.some((item) => item.id === entryId)
+      const linkedLoan =
+        previous.kind === 'emi' && previous.loanId
+          ? loans.find((item) => item.id === previous.loanId)
+          : undefined
 
       setRecentEntries((current) => current.filter((entry) => entry.id !== entryId))
       setOlderEntries((current) => current.filter((entry) => entry.id !== entryId))
 
-      void moneyApi.remove(entryId).catch(() => {
+      const rollbackEntries = () => {
         if (wasRecent) {
           setRecentEntries((current) =>
             current.some((item) => item.id === entryId) ? current : sortEntries([...current, previous]),
@@ -232,10 +281,296 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
             current.some((item) => item.id === entryId) ? current : sortEntries([...current, previous]),
           )
         }
+      }
+
+      if (linkedLoan) {
+        const nextPaid = Math.max(0, linkedLoan.paidEmis - 1)
+        const updatedLoan: Loan = {
+          ...linkedLoan,
+          paidEmis: nextPaid,
+          status: nextPaid < linkedLoan.totalEmis ? 'active' : linkedLoan.status,
+        }
+
+        setLoans((current) =>
+          current.map((item) => (item.id === linkedLoan.id ? updatedLoan : item)),
+        )
+
+        void loansApi.removeEntryWithLoanRollback(entryId, updatedLoan).catch(() => {
+          rollbackEntries()
+          setLoans((current) =>
+            current.map((item) => (item.id === linkedLoan.id ? linkedLoan : item)),
+          )
+          notify('Could not delete EMI entry. Changes reverted.', 'error')
+        })
+        return
+      }
+
+      void moneyApi.remove(entryId).catch(() => {
+        rollbackEntries()
         notify('Could not delete entry. Changes reverted.', 'error')
       })
     },
-    [entries, recentEntries, notify],
+    [entries, recentEntries, loans, notify],
+  )
+
+  const addLoan = useCallback<MoneyContextValue['addLoan']>(
+    (draft) => {
+      const totalEmis = Math.max(1, Math.round(draft.totalEmis))
+      const paidEmis = Math.max(0, Math.min(totalEmis, Math.round(draft.paidEmis)))
+      const loan: Loan = {
+        id: `loan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        name: draft.name.trim(),
+        lender: draft.lender.trim(),
+        principal: Math.max(1, Math.round(draft.principal)),
+        emiAmount: Math.max(1, Math.round(draft.emiAmount)),
+        dayOfMonth: Math.max(1, Math.min(31, Math.round(draft.dayOfMonth))),
+        totalEmis,
+        paidEmis,
+        startDate: draft.startDate,
+        status: paidEmis >= totalEmis ? 'closed' : draft.status,
+        createdAt: new Date().toISOString(),
+      }
+
+      setLoans((current) => [loan, ...current])
+      void loansApi.add(loan).catch(() => {
+        setLoans((current) => current.filter((item) => item.id !== loan.id))
+        notify('Could not add loan. Changes reverted.', 'error')
+      })
+    },
+    [notify],
+  )
+
+  const updateLoan = useCallback<MoneyContextValue['updateLoan']>(
+    (loanId, draft) => {
+      const previous = loans.find((item) => item.id === loanId)
+      if (!previous) return
+
+      const totalEmis = Math.max(1, Math.round(draft.totalEmis))
+      const paidEmis = Math.max(0, Math.min(totalEmis, Math.round(draft.paidEmis)))
+      const updated: Loan = {
+        ...previous,
+        name: draft.name.trim(),
+        lender: draft.lender.trim(),
+        principal: Math.max(1, Math.round(draft.principal)),
+        emiAmount: Math.max(1, Math.round(draft.emiAmount)),
+        dayOfMonth: Math.max(1, Math.min(31, Math.round(draft.dayOfMonth))),
+        totalEmis,
+        paidEmis,
+        startDate: draft.startDate,
+        status: paidEmis >= totalEmis ? 'closed' : draft.status,
+      }
+
+      setLoans((current) => current.map((item) => (item.id === loanId ? updated : item)))
+      void loansApi.update(updated).catch(() => {
+        setLoans((current) => current.map((item) => (item.id === loanId ? previous : item)))
+        notify('Could not update loan. Changes reverted.', 'error')
+      })
+    },
+    [loans, notify],
+  )
+
+  const deleteLoan = useCallback<MoneyContextValue['deleteLoan']>(
+    (loanId) => {
+      const previous = loans.find((item) => item.id === loanId)
+      if (!previous) return
+      const index = loans.findIndex((item) => item.id === loanId)
+
+      setLoans((current) => current.filter((item) => item.id !== loanId))
+      void loansApi.remove(loanId).catch(() => {
+        setLoans((current) => {
+          if (current.some((item) => item.id === loanId)) return current
+          const next = [...current]
+          next.splice(Math.min(index, next.length), 0, previous)
+          return next
+        })
+        notify('Could not delete loan. Changes reverted.', 'error')
+      })
+    },
+    [loans, notify],
+  )
+
+  const markLoanEmiPaid = useCallback<MoneyContextValue['markLoanEmiPaid']>(
+    (loanId, method = 'bank') => {
+      const loan = loans.find((item) => item.id === loanId)
+      if (!loan || !canMarkLoanEmiPaid(loan, entries)) {
+        return false
+      }
+
+      const nextPaid = Math.min(loan.totalEmis, loan.paidEmis + 1)
+      const updatedLoan: Loan = {
+        ...loan,
+        paidEmis: nextPaid,
+        status: nextPaid >= loan.totalEmis ? 'closed' : loan.status,
+      }
+
+      const now = new Date()
+      const entry: MoneyEntry = {
+        id: `mny-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        date: toISODate(now),
+        direction: 'out',
+        kind: 'emi',
+        method,
+        amount: Math.max(1, Math.round(loan.emiAmount)),
+        note: `${loan.name} EMI (${nextPaid}/${loan.totalEmis})`,
+        person: loan.lender.trim() || undefined,
+        loanId: loan.id,
+        createdAt: now.toISOString(),
+      }
+
+      setLoans((current) => current.map((item) => (item.id === loan.id ? updatedLoan : item)))
+      if (entry.date >= windowStart) {
+        setRecentEntries((current) => sortEntries([...current, entry]))
+      }
+
+      void loansApi.markEmiPaid(updatedLoan, entry).catch(() => {
+        setLoans((current) => current.map((item) => (item.id === loan.id ? loan : item)))
+        setRecentEntries((current) => current.filter((item) => item.id !== entry.id))
+        notify('Could not record EMI payment. Changes reverted.', 'error')
+      })
+
+      notify(`Marked ${loan.name} EMI (${nextPaid}/${loan.totalEmis}) paid.`)
+      return true
+    },
+    [loans, entries, windowStart, notify],
+  )
+
+  const addRecurring = useCallback<MoneyContextValue['addRecurring']>(
+    (draft) => {
+      const item: RecurringEntry = {
+        id: `rec-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        kind: draft.kind,
+        direction: draft.direction,
+        category: draft.kind === 'expense' ? draft.category : undefined,
+        method: draft.method,
+        amount: Math.max(1, Math.round(draft.amount)),
+        note: draft.note.trim() || undefined,
+        person: draft.person.trim() || undefined,
+        projectId: draft.projectId || undefined,
+        dayOfMonth: Math.max(1, Math.min(31, Math.round(draft.dayOfMonth))),
+        active: draft.active,
+        lastGeneratedMonth: null,
+        createdAt: new Date().toISOString(),
+      }
+
+      setRecurring((current) => [item, ...current])
+      void recurringApi.add(item).catch(() => {
+        setRecurring((current) => current.filter((entry) => entry.id !== item.id))
+        notify('Could not save recurring rule. Changes reverted.', 'error')
+      })
+    },
+    [notify],
+  )
+
+  const updateRecurring = useCallback<MoneyContextValue['updateRecurring']>(
+    (recurringId, draft) => {
+      const previous = recurring.find((item) => item.id === recurringId)
+      if (!previous) return
+
+      const updated: RecurringEntry = {
+        ...previous,
+        kind: draft.kind,
+        direction: draft.direction,
+        category: draft.kind === 'expense' ? draft.category : undefined,
+        method: draft.method,
+        amount: Math.max(1, Math.round(draft.amount)),
+        note: draft.note.trim() || undefined,
+        person: draft.person.trim() || undefined,
+        projectId: draft.projectId || undefined,
+        dayOfMonth: Math.max(1, Math.min(31, Math.round(draft.dayOfMonth))),
+        active: draft.active,
+      }
+
+      setRecurring((current) => current.map((item) => (item.id === recurringId ? updated : item)))
+      void recurringApi.update(updated).catch(() => {
+        setRecurring((current) =>
+          current.map((item) => (item.id === recurringId ? previous : item)),
+        )
+        notify('Could not update recurring rule. Changes reverted.', 'error')
+      })
+    },
+    [recurring, notify],
+  )
+
+  const deleteRecurring = useCallback<MoneyContextValue['deleteRecurring']>(
+    (recurringId) => {
+      const previous = recurring.find((item) => item.id === recurringId)
+      if (!previous) return
+      const index = recurring.findIndex((item) => item.id === recurringId)
+
+      setRecurring((current) => current.filter((item) => item.id !== recurringId))
+      void recurringApi.remove(recurringId).catch(() => {
+        setRecurring((current) => {
+          if (current.some((item) => item.id === recurringId)) return current
+          const next = [...current]
+          next.splice(Math.min(index, next.length), 0, previous)
+          return next
+        })
+        notify('Could not delete recurring rule. Changes reverted.', 'error')
+      })
+    },
+    [recurring, notify],
+  )
+
+  const generateRecurringEntries = useCallback<MoneyContextValue['generateRecurringEntries']>(
+    (items) => {
+      const now = new Date()
+      const currentMonth = monthKey(now)
+      const eligible = items.filter((item) => item.active && item.lastGeneratedMonth !== currentMonth)
+      if (eligible.length === 0) return
+
+      const createdAtBase = Date.now()
+      const pairs = eligible.map((item, idx) => {
+        const entryDate = toISODate(
+          clampedMonthDate(now.getFullYear(), now.getMonth(), item.dayOfMonth),
+        )
+        const entry: MoneyEntry = {
+          id: `mny-${createdAtBase.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+          date: entryDate,
+          direction: item.direction,
+          kind: item.kind,
+          category: item.kind === 'expense' ? item.category : undefined,
+          method: item.method,
+          amount: Math.max(1, Math.round(item.amount)),
+          note: item.note,
+          person: item.person,
+          projectId: item.projectId,
+          createdAt: new Date(createdAtBase + idx).toISOString(),
+        }
+        const updatedRecurring: RecurringEntry = {
+          ...item,
+          lastGeneratedMonth: currentMonth,
+        }
+        return { entry, recurring: updatedRecurring }
+      })
+
+      const previousRecurringMap = new Map(eligible.map((item) => [item.id, item]))
+      const addedEntryIds = new Set(pairs.map((pair) => pair.entry.id))
+      const updatedRecurringMap = new Map(
+        pairs.map((pair) => [pair.recurring.id, pair.recurring]),
+      )
+
+      setRecentEntries((current) =>
+        sortEntries([...current, ...pairs.map((pair) => pair.entry)]),
+      )
+      setRecurring((current) =>
+        current.map((item) => updatedRecurringMap.get(item.id) ?? item),
+      )
+
+      void recurringApi.generate(pairs).catch(() => {
+        setRecentEntries((current) => current.filter((entry) => !addedEntryIds.has(entry.id)))
+        setRecurring((current) =>
+          current.map((item) => previousRecurringMap.get(item.id) ?? item),
+        )
+        notify('Could not generate recurring entries. Changes reverted.', 'error')
+      })
+
+      notify(
+        pairs.length === 1
+          ? 'Added recurring entry.'
+          : `Added ${pairs.length} recurring entries.`,
+      )
+    },
+    [notify],
   )
 
   // `N` adds an entry anywhere inside the Money module.
@@ -268,6 +603,8 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
     () => ({
       status,
       entries,
+      loans,
+      recurring,
       loadingOlder,
       hasOlderEntries,
       olderError,
@@ -276,6 +613,14 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
       addEntry,
       updateEntry,
       deleteEntry,
+      addLoan,
+      updateLoan,
+      deleteLoan,
+      markLoanEmiPaid,
+      addRecurring,
+      updateRecurring,
+      deleteRecurring,
+      generateRecurringEntries,
       composer,
       openComposer,
       closeComposer,
@@ -283,6 +628,8 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
     [
       status,
       entries,
+      loans,
+      recurring,
       loadingOlder,
       hasOlderEntries,
       olderError,
@@ -291,6 +638,14 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
       addEntry,
       updateEntry,
       deleteEntry,
+      addLoan,
+      updateLoan,
+      deleteLoan,
+      markLoanEmiPaid,
+      addRecurring,
+      updateRecurring,
+      deleteRecurring,
+      generateRecurringEntries,
       composer,
       openComposer,
       closeComposer,

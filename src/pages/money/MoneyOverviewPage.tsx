@@ -1,4 +1,4 @@
-import { ArrowRight, Plus } from 'lucide-react'
+import { ArrowRight, Plus, Repeat, Wallet } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { InOutBars, InOutLegend } from '../../components/money/charts'
@@ -12,17 +12,28 @@ import { addDays, addMonths, startOfMonth, startOfWeek, toISODate } from '../../
 import {
   entriesOn,
   inRange,
+  nonSpendOutBreakdown,
   peopleLedger,
   spendBreakdown,
   totalsFor,
 } from '../../lib/money/aggregate'
 import { formatCompactMoney, formatMoney } from '../../lib/money/format'
+import { isRecurringDue } from '../../lib/money/loans'
+import { entryLabel } from '../../lib/money/meta'
 import { useMoney } from '../../store/money-context'
-import { Wallet } from 'lucide-react'
 
 export function MoneyOverviewPage() {
-  const { status, entries, reload, openComposer, deleteEntry } = useMoney()
+  const {
+    status,
+    entries,
+    recurring,
+    reload,
+    openComposer,
+    deleteEntry,
+    generateRecurringEntries,
+  } = useMoney()
   const [month, setMonth] = useState(startOfMonth(new Date()))
+  const [todayRef] = useState(() => new Date())
 
   const monthEntries = useMemo(
     () => inRange(entries, month, addMonths(month, 1)),
@@ -30,6 +41,11 @@ export function MoneyOverviewPage() {
   )
   const totals = useMemo(() => totalsFor(monthEntries), [monthEntries])
   const allTime = useMemo(() => totalsFor(entries), [entries])
+
+  const dueRecurring = useMemo(
+    () => recurring.filter((item) => isRecurringDue(item, todayRef)),
+    [recurring, todayRef],
+  )
 
   const todayKey = toISODate(new Date())
   const today = useMemo(() => totalsFor(entriesOn(entries, todayKey)), [entries, todayKey])
@@ -49,6 +65,7 @@ export function MoneyOverviewPage() {
   }, [entries])
 
   const categories = useMemo(() => spendBreakdown(monthEntries).slice(0, 5), [monthEntries])
+  const nonSpendOut = useMemo(() => nonSpendOutBreakdown(monthEntries), [monthEntries])
   const recent = useMemo(
     () => [...entries].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, 7),
     [entries],
@@ -91,6 +108,75 @@ export function MoneyOverviewPage() {
         </div>
       </header>
 
+      {dueRecurring.length > 0 ? (
+        <Card className="mt-5 border-warning/40 bg-warning-soft/35 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-warning-soft text-warning">
+                <Repeat className="size-4" strokeWidth={1.9} aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-[13px] font-semibold text-ink">
+                  Due now · {dueRecurring.length} recurring{' '}
+                  {dueRecurring.length === 1 ? 'item' : 'items'}
+                </p>
+                <p className="text-[11.5px] text-ink-soft">
+                  Confirm each entry to post it to this month&apos;s book.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/money/recurring"
+                className="inline-flex h-8 items-center rounded-lg border border-line bg-surface px-2.5 text-[11.5px] font-medium text-ink-soft transition-colors hover:text-ink"
+              >
+                Manage
+              </Link>
+              {dueRecurring.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => generateRecurringEntries(dueRecurring)}
+                  className="h-8 rounded-lg bg-accent px-3 text-[11.5px] font-semibold text-white transition-colors hover:bg-accent-hover dark:text-canvas"
+                >
+                  Generate all ({dueRecurring.length})
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <ul className="mt-3 divide-y divide-line/60 rounded-xl border border-line/70 bg-surface/90">
+            {dueRecurring.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12.5px] font-medium text-ink">
+                    {item.note || entryLabel(item.kind, item.category)}
+                  </p>
+                  <p className="text-[11px] text-muted">
+                    Day {item.dayOfMonth} · {entryLabel(item.kind, item.category)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-[12.5px] font-semibold tabular-nums text-ink">
+                    {formatMoney(item.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => generateRecurringEntries([item])}
+                    className="h-7 rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-white transition-colors hover:bg-accent-hover dark:text-canvas"
+                  >
+                    Add
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <MoneyStat
           label="Money in"
@@ -116,6 +202,11 @@ export function MoneyOverviewPage() {
           note="everything in, minus everything out"
         />
       </div>
+
+      <p className="mt-2.5 text-[11.5px] text-muted">
+        Net this month compares all cash in vs out. Savings rate compares real income vs real
+        spending (loans and investments excluded).
+      </p>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -178,9 +269,9 @@ export function MoneyOverviewPage() {
         <Card>
           <CardHeader
             title="Where it went"
-            description={`Top categories in ${month.toLocaleDateString('en-US', { month: 'long' })}.`}
+            description={`Spending categories in ${month.toLocaleDateString('en-US', { month: 'long' })}.`}
           />
-          {categories.length === 0 ? (
+          {categories.length === 0 && nonSpendOut.length === 0 ? (
             <EmptyState
               icon={Wallet}
               title="No spending yet"
@@ -188,28 +279,57 @@ export function MoneyOverviewPage() {
               className="py-8"
             />
           ) : (
-            <ul className="space-y-3 px-5 pb-5 pt-4">
-              {categories.map((category) => (
-                <li key={category.key}>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-[12.5px] font-medium">{category.label}</span>
-                    <span className="shrink-0 text-[11.5px] tabular-nums text-muted">
-                      {formatCompactMoney(category.amount)}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-soft">
-                    <div
-                      className="h-full rounded-full bg-accent/70"
-                      style={{ width: `${Math.max(category.share * 100, 2)}%` }}
-                    />
-                  </div>
-                  <p className="mt-1 text-[10px] text-muted">
-                    {Math.round(category.share * 100)}% · {category.count}{' '}
-                    {category.count === 1 ? 'entry' : 'entries'}
+            <div className="px-5 pb-5 pt-4">
+              {categories.length === 0 ? (
+                <p className="text-[12px] text-muted">No spending categories this month.</p>
+              ) : (
+                <ul className="space-y-3">
+                  {categories.map((category) => (
+                    <li key={category.key}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-[12.5px] font-medium">{category.label}</span>
+                        <span className="shrink-0 text-[11.5px] tabular-nums text-muted">
+                          {formatCompactMoney(category.amount)}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-soft">
+                        <div
+                          className="h-full rounded-full bg-accent/70"
+                          style={{ width: `${Math.max(category.share * 100, 2)}%` }}
+                        />
+                      </div>
+                      <p className="mt-1 text-[10px] text-muted">
+                        {Math.round(category.share * 100)}% · {category.count}{' '}
+                        {category.count === 1 ? 'entry' : 'entries'}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {nonSpendOut.length > 0 ? (
+                <div className="mt-5 border-t border-line/70 pt-3.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">
+                    Cash out (not spending)
                   </p>
-                </li>
-              ))}
-            </ul>
+                  <ul className="mt-2.5 space-y-2">
+                    {nonSpendOut.map((item) => (
+                      <li key={item.key} className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-[12px] text-ink-soft">
+                          {item.label}
+                          <span className="ml-1.5 text-[10.5px] text-muted">
+                            ({item.count})
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[11.5px] font-medium tabular-nums text-muted">
+                          {formatCompactMoney(item.amount)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
           )}
         </Card>
 

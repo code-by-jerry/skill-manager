@@ -64,6 +64,12 @@ export function MoneyEntryRow({
         </p>
         <p className="mt-0.5 flex items-center gap-1.5 truncate text-[10.5px] text-muted">
           <span>{entryLabel(entry.kind, entry.category)}</span>
+          {entry.time ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">{entry.time}</span>
+            </>
+          ) : null}
           {entry.person ? (
             <>
               <span aria-hidden="true">·</span>

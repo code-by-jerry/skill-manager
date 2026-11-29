@@ -10,7 +10,7 @@ import { useProjects } from './projects-context'
  * collection keeps a single shared listener across the app.
  */
 export function HomeProvider() {
-  const { status: moneyStatus, entries, reload: reloadMoney } = useMoney()
+  const { status: moneyStatus, entries, loans, recurring, reload: reloadMoney } = useMoney()
   const { status: projectsStatus, projects, tasks, reload: reloadProjects } = useProjects()
   const [today] = useState(() => toISODate(new Date()))
 
@@ -27,8 +27,8 @@ export function HomeProvider() {
   }, [moneyStatus, projectsStatus, reloadMoney, reloadProjects])
 
   const value = useMemo(
-    () => ({ status, today, entries, projects, tasks, reload }),
-    [status, today, entries, projects, tasks, reload],
+    () => ({ status, today, entries, loans, recurring, projects, tasks, reload }),
+    [status, today, entries, loans, recurring, projects, tasks, reload],
   )
 
   return (

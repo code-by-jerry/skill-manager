@@ -18,8 +18,10 @@ import { SharePage } from './pages/SharePage'
 import { SkillDetailPage } from './pages/SkillDetailPage'
 import { SkillsPage } from './pages/SkillsPage'
 import { MoneyDailyPage } from './pages/money/MoneyDailyPage'
+import { MoneyLoansPage } from './pages/money/MoneyLoansPage'
 import { MoneyMonthlyPage } from './pages/money/MoneyMonthlyPage'
 import { MoneyOverviewPage } from './pages/money/MoneyOverviewPage'
+import { MoneyRecurringPage } from './pages/money/MoneyRecurringPage'
 import { MoneyReportsPage } from './pages/money/MoneyReportsPage'
 import { MoneyTransactionsPage } from './pages/money/MoneyTransactionsPage'
 import { MoneyWeeklyPage } from './pages/money/MoneyWeeklyPage'
@@ -106,6 +108,8 @@ export default function App() {
                     <Route path="daily" element={<MoneyDailyPage />} />
                     <Route path="weekly" element={<MoneyWeeklyPage />} />
                     <Route path="monthly" element={<MoneyMonthlyPage />} />
+                    <Route path="loans" element={<MoneyLoansPage />} />
+                    <Route path="recurring" element={<MoneyRecurringPage />} />
                     <Route path="reports" element={<MoneyReportsPage />} />
                   </Route>
 

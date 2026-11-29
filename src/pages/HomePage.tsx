@@ -13,18 +13,22 @@ import { addMonths, parseISODate, startOfMonth } from '../lib/date'
 import { formatDueDate, formatLongDate, formatShortDate, greetingFor } from '../lib/format'
 import { inRange, totalsFor, upcomingEmis } from '../lib/money/aggregate'
 import { formatMoney } from '../lib/money/format'
+import { isRecurringDue } from '../lib/money/loans'
 import { projectColorStyles } from '../lib/projects/meta'
 import { useHome } from '../store/home-context'
 import { useStudy } from '../store/study-context'
 
 function dueText(daysAway: number) {
-  if (daysAway <= 0) return 'due today'
+  if (daysAway < 0) {
+    return daysAway === -1 ? '1 day overdue' : `${Math.abs(daysAway)} days overdue`
+  }
+  if (daysAway === 0) return 'due today'
   if (daysAway === 1) return 'due tomorrow'
   return `in ${daysAway} days`
 }
 
 export function HomePage() {
-  const { status, today, entries, projects, tasks, reload } = useHome()
+  const { status, today, entries, loans, recurring, projects, tasks, reload } = useHome()
   const { dashboard } = useStudy()
 
   const monthTotals = useMemo(() => {
@@ -33,7 +37,15 @@ export function HomePage() {
     return totalsFor(inRange(entries, start, addMonths(start, 1)))
   }, [entries, today])
 
-  const emis = useMemo(() => upcomingEmis(entries), [entries])
+  const emis = useMemo(
+    () => upcomingEmis(loans, 7, parseISODate(today)),
+    [loans, today],
+  )
+
+  const dueRecurringCount = useMemo(() => {
+    const reference = parseISODate(today)
+    return recurring.filter((item) => isRecurringDue(item, reference)).length
+  }, [recurring, today])
 
   const projectById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
@@ -130,17 +142,27 @@ export function HomePage() {
 
       <div className="mt-7 space-y-4 sm:mt-9 sm:space-y-5">
         <section>
-          <div className="flex items-baseline justify-between gap-3 pb-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 pb-2">
             <h2 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">
               Money this month
             </h2>
-            <Link
-              to="/money"
-              className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted transition-colors hover:text-accent-ink"
-            >
-              Open Money
-              <ArrowUpRight className="size-3" aria-hidden="true" />
-            </Link>
+            <div className="flex items-center gap-2.5">
+              {dueRecurringCount > 0 ? (
+                <Link
+                  to="/money"
+                  className="inline-flex items-center rounded-full bg-warning-soft px-2.5 py-0.5 text-[11px] font-medium text-warning transition-colors hover:opacity-90"
+                >
+                  {dueRecurringCount} recurring due
+                </Link>
+              ) : null}
+              <Link
+                to="/money"
+                className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted transition-colors hover:text-accent-ink"
+              >
+                Open Money
+                <ArrowUpRight className="size-3" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
@@ -241,13 +263,13 @@ export function HomePage() {
           <Card className="flex flex-col">
             <CardHeader
               title="Upcoming EMIs"
-              description="Projected from your last EMI entries."
+              description="Active loans due in the next 7 days."
               action={
                 <Link
-                  to="/money/transactions"
+                  to="/money/loans"
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-1 text-[11.5px] font-medium text-muted transition-colors hover:text-accent-ink"
                 >
-                  Entries
+                  Loans
                   <ArrowUpRight className="size-3" aria-hidden="true" />
                 </Link>
               }
@@ -257,14 +279,14 @@ export function HomePage() {
               <EmptyState
                 icon={Receipt}
                 title="No EMIs coming up"
-                description="Add an EMI entry in Money and the next one will be projected here."
+                description="Add an active loan in Money and upcoming EMIs will appear here."
                 className="flex-1 py-8"
               />
             ) : (
               <ul className="px-3 pb-3 pt-2">
                 {emis.map((emi) => (
                   <li
-                    key={`${emi.label}-${emi.dueDate}`}
+                    key={emi.loanId}
                     className="flex items-center gap-3 rounded-xl px-2 py-2"
                   >
                     <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-muted">
@@ -274,12 +296,17 @@ export function HomePage() {
                       <span className="block truncate text-[12.5px] font-medium text-ink">
                         {emi.label}
                       </span>
-                      <span className="mt-0.5 block text-[10.5px] text-muted">
+                      <span className="mt-0.5 block truncate text-[10.5px] text-muted">
+                        {emi.lender ? `${emi.lender} · ` : ''}
                         {formatShortDate(emi.dueDate)} · {dueText(emi.daysAway)}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
-                      {emi.daysAway <= 3 ? <Badge tone="warning">Soon</Badge> : null}
+                      {emi.daysAway <= 3 ? (
+                        <Badge tone={emi.daysAway < 0 ? 'danger' : 'warning'}>
+                          {emi.daysAway < 0 ? 'Overdue' : 'Soon'}
+                        </Badge>
+                      ) : null}
                       <span className="text-[12px] font-semibold tabular-nums text-ink">
                         {formatMoney(emi.amount)}
                       </span>

@@ -21,8 +21,8 @@ import {
   settings as defaultDemoSettings,
   skills as seedSkills,
 } from './mock'
-import { seedMoneyEntries } from './money/mock'
-import type { MoneyEntry } from './money/types'
+import { seedDemoLoans, seedMoneyEntries } from './money/mock'
+import type { Loan, MoneyEntry, RecurringEntry } from './money/types'
 import { seedProjects, seedTasks } from './projects/mock'
 import type { Project, ProjectData, ProjectTask } from './projects/types'
 import type {
@@ -45,6 +45,8 @@ const LEGACY_KEYS = {
 
 const MODULE_COLLECTIONS = [
   'moneyEntries',
+  'loans',
+  'recurring',
   'projects',
   'tasks',
   'learningItems',
@@ -92,6 +94,8 @@ export interface JsonBackupPayload {
   exportedAt: string
   data: {
     moneyEntries: MoneyEntry[]
+    loans: Loan[]
+    recurring: RecurringEntry[]
     projects: Project[]
     tasks: ProjectTask[]
     learningItems: LearningItem[]
@@ -219,6 +223,7 @@ export async function loadDemoDataToCloud(
     targetDate,
   }))
   const money = seedMoneyEntries()
+  const loans = seedDemoLoans()
   const activity = seedActivityEvents()
 
   const ops: BatchOperation[] = [
@@ -226,6 +231,11 @@ export async function loadDemoDataToCloud(
       kind: 'set' as const,
       ref: userDoc(uid, 'moneyEntries', entry.id),
       data: { ...entry, demo: true },
+    })),
+    ...loans.map((loan) => ({
+      kind: 'set' as const,
+      ref: userDoc(uid, 'loans', loan.id),
+      data: { ...loan, demo: true },
     })),
     ...seedProjects.map((project) => ({
       kind: 'set' as const,
@@ -641,6 +651,8 @@ export async function exportAllDataJson(): Promise<number> {
 
   const [
     moneySnap,
+    loansSnap,
+    recurringSnap,
     projectsSnap,
     tasksSnap,
     itemsSnap,
@@ -652,6 +664,8 @@ export async function exportAllDataJson(): Promise<number> {
     settingsSnap,
   ] = await Promise.all([
     getDocs(userCol(uid, 'moneyEntries')),
+    getDocs(userCol(uid, 'loans')),
+    getDocs(userCol(uid, 'recurring')),
     getDocs(userCol(uid, 'projects')),
     getDocs(userCol(uid, 'tasks')),
     getDocs(userCol(uid, 'learningItems')),
@@ -672,6 +686,8 @@ export async function exportAllDataJson(): Promise<number> {
     exportedAt: new Date().toISOString(),
     data: {
       moneyEntries: readDocs<MoneyEntry>(moneySnap),
+      loans: readDocs<Loan>(loansSnap),
+      recurring: readDocs<RecurringEntry>(recurringSnap),
       projects: readDocs<Project>(projectsSnap),
       tasks: readDocs<ProjectTask>(tasksSnap),
       learningItems: readDocs<LearningItem>(itemsSnap),
@@ -686,6 +702,8 @@ export async function exportAllDataJson(): Promise<number> {
 
   const totalDocs =
     payload.data.moneyEntries.length +
+    payload.data.loans.length +
+    payload.data.recurring.length +
     payload.data.projects.length +
     payload.data.tasks.length +
     payload.data.learningItems.length +
@@ -747,12 +765,29 @@ export function parseJsonBackup(rawText: string): {
       return { valid: false, error: 'One or more money entries in the backup are invalid.' }
     }
 
+    const optionalArrays = ['loans', 'recurring'] as const
+    for (const key of optionalArrays) {
+      if (d[key] !== undefined) {
+        if (!Array.isArray(d[key])) {
+          return { valid: false, error: `Backup "data.${key}" must be an array.` }
+        }
+        if (!d[key].every(hasStringId)) {
+          return { valid: false, error: `Every item in "data.${key}" must have an id.` }
+        }
+      }
+    }
+
+    const loans = Array.isArray(d.loans) ? (d.loans as Loan[]) : []
+    const recurring = Array.isArray(d.recurring) ? (d.recurring as RecurringEntry[]) : []
+
     const payload: JsonBackupPayload = {
       app: typeof parsed.app === 'string' ? parsed.app : undefined,
       version: typeof parsed.version === 'number' ? parsed.version : 1,
       exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
       data: {
         moneyEntries,
+        loans,
+        recurring,
         projects: d.projects as Project[],
         tasks: d.tasks as ProjectTask[],
         learningItems: d.learningItems as LearningItem[],
@@ -765,7 +800,7 @@ export function parseJsonBackup(rawText: string): {
       },
     }
 
-    const summary = `${payload.data.learningItems.length} study items · ${payload.data.moneyEntries.length} money entries · ${payload.data.projects.length} projects · ${payload.data.tasks.length} tasks`
+    const summary = `${payload.data.learningItems.length} study items · ${payload.data.moneyEntries.length} money entries · ${payload.data.loans.length} loans · ${payload.data.recurring.length} recurring · ${payload.data.projects.length} projects`
     return { valid: true, summary, payload }
   } catch {
     return { valid: false, error: 'Could not read that JSON file.' }
@@ -790,6 +825,16 @@ export async function importJsonBackupToCloud(
       kind: 'set' as const,
       ref: userDoc(uid, 'moneyEntries', entry.id),
       data: { ...entry },
+    })),
+    ...d.loans.map((loan) => ({
+      kind: 'set' as const,
+      ref: userDoc(uid, 'loans', loan.id),
+      data: { ...loan },
+    })),
+    ...d.recurring.map((item) => ({
+      kind: 'set' as const,
+      ref: userDoc(uid, 'recurring', item.id),
+      data: { ...item },
     })),
     ...d.projects.map((project) => ({
       kind: 'set' as const,

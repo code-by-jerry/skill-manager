@@ -1,5 +1,6 @@
-import { addDays, startOfDay, toISODate } from '../../lib/date'
+import { addDays, addMonths, startOfDay, toISODate } from '../../lib/date'
 import type {
+  Loan,
   MoneyDirection,
   MoneyEntry,
   MoneyKind,
@@ -149,4 +150,42 @@ export function seedMoneyEntries(): MoneyEntry[] {
   })
 
   return entries.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+}
+
+export function seedDemoLoans(referenceDate = new Date()): Loan[] {
+  const today = startOfDay(referenceDate)
+  const firstDue = addDays(today, 3)
+  const secondDue = addDays(today, 14)
+
+  const firstStart = addMonths(new Date(firstDue.getFullYear(), firstDue.getMonth(), 1), -5)
+  const secondStart = addMonths(new Date(secondDue.getFullYear(), secondDue.getMonth(), 1), -3)
+
+  return [
+    {
+      id: 'demo-loan-bike',
+      name: 'Two-wheeler loan',
+      lender: 'HDFC Bank',
+      principal: 135000,
+      emiAmount: 8400,
+      dayOfMonth: firstDue.getDate(),
+      totalEmis: 18,
+      paidEmis: 5,
+      startDate: toISODate(firstStart),
+      status: 'active',
+      createdAt: firstStart.toISOString(),
+    },
+    {
+      id: 'demo-loan-laptop',
+      name: 'Workstation No-Cost EMI',
+      lender: 'Axis Card',
+      principal: 72000,
+      emiAmount: 6000,
+      dayOfMonth: secondDue.getDate(),
+      totalEmis: 12,
+      paidEmis: 3,
+      startDate: toISODate(secondStart),
+      status: 'active',
+      createdAt: secondStart.toISOString(),
+    },
+  ]
 }

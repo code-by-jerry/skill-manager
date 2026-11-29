@@ -10,6 +10,7 @@ import {
   dailySeries,
   inRange,
   methodSplit,
+  nonSpendOutBreakdown,
   spendBreakdown,
   totalsFor,
 } from '../../lib/money/aggregate'
@@ -36,6 +37,10 @@ export function MoneyWeeklyPage() {
   )
   const days = useMemo(() => dailySeries(entries, start, 7), [entries, start])
   const categories = useMemo(() => spendBreakdown(inRange(entries, start, end)).slice(0, 5), [entries, start, end])
+  const nonSpendOut = useMemo(
+    () => nonSpendOutBreakdown(inRange(entries, start, end)),
+    [entries, start, end],
+  )
   const methods = useMemo(() => methodSplit(inRange(entries, start, end)), [entries, start, end])
 
   if (status === 'loading' && entries.length === 0) return <MoneyPageSkeleton />
@@ -163,28 +168,57 @@ export function MoneyWeeklyPage() {
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <Card>
-          <CardHeader title="Where it went" description={`Top categories in ${selectedMonth}.`} />
-          {categories.length === 0 ? (
+          <CardHeader title="Where it went" description={`Spending categories in ${selectedMonth}.`} />
+          {categories.length === 0 && nonSpendOut.length === 0 ? (
             <p className="px-5 pb-5 pt-4 text-[12px] text-muted">Nothing spent this week.</p>
           ) : (
-            <ul className="space-y-3 px-5 pb-5 pt-4">
-              {categories.map((category) => (
-                <li key={category.key}>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-[12.5px] font-medium">{category.label}</span>
-                    <span className="shrink-0 text-[11.5px] tabular-nums text-muted">
-                      {formatMoney(category.amount)}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-soft">
-                    <div
-                      className="h-full rounded-full bg-accent/70"
-                      style={{ width: `${Math.max(category.share * 100, 2)}%` }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <div className="px-5 pb-5 pt-4">
+              {categories.length === 0 ? (
+                <p className="text-[12px] text-muted">No spending categories this week.</p>
+              ) : (
+                <ul className="space-y-3">
+                  {categories.map((category) => (
+                    <li key={category.key}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-[12.5px] font-medium">{category.label}</span>
+                        <span className="shrink-0 text-[11.5px] tabular-nums text-muted">
+                          {formatMoney(category.amount)}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-soft">
+                        <div
+                          className="h-full rounded-full bg-accent/70"
+                          style={{ width: `${Math.max(category.share * 100, 2)}%` }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {nonSpendOut.length > 0 ? (
+                <div className="mt-5 border-t border-line/70 pt-3.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">
+                    Cash out (not spending)
+                  </p>
+                  <ul className="mt-2.5 space-y-2">
+                    {nonSpendOut.map((item) => (
+                      <li key={item.key} className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-[12px] text-ink-soft">
+                          {item.label}
+                          <span className="ml-1.5 text-[10.5px] text-muted">
+                            ({item.count})
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[11.5px] font-medium tabular-nums text-muted">
+                          {formatMoney(item.amount)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
           )}
         </Card>
 

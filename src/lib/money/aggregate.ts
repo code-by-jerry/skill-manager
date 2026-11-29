@@ -1,10 +1,22 @@
 import type {
+  Loan,
   MoneyEntry,
   MoneyKind,
   MoneyMethod,
   SpendCategory,
 } from '../../data/money/types'
-import { addDays, addMonths, monthKey, parseISODate, startOfDay, startOfMonth, startOfWeek, toISODate } from '../date'
+import {
+  addDays,
+  addMonths,
+  differenceInDays,
+  monthKey,
+  parseISODate,
+  startOfDay,
+  startOfMonth,
+  startOfWeek,
+  toISODate,
+} from '../date'
+import { nextLoanDueDate } from './loans'
 import { categoryMeta, kindMeta } from './meta'
 
 export const incomeKinds: MoneyKind[] = ['salary', 'income', 'gift', 'refund', 'interest']
@@ -94,7 +106,19 @@ export interface DayGroup {
   out: number
 }
 
-/** Newest day first, entries newest first within a day. */
+/** Sorts entries within a single day chronologically by `time`; untimed entries sort last. */
+export function compareEntriesWithinDay(a: MoneyEntry, b: MoneyEntry): number {
+  const aTime = a.time ?? ''
+  const bTime = b.time ?? ''
+  if (aTime && bTime) {
+    return aTime.localeCompare(bTime) || a.id.localeCompare(b.id)
+  }
+  if (aTime) return -1
+  if (bTime) return 1
+  return b.amount - a.amount || a.id.localeCompare(b.id)
+}
+
+/** Newest day first, entries sorted chronologically by time (untimed last) within a day. */
 export function groupByDate(entries: MoneyEntry[]): DayGroup[] {
   const groups = new Map<string, MoneyEntry[]>()
 
@@ -107,7 +131,7 @@ export function groupByDate(entries: MoneyEntry[]): DayGroup[] {
   return [...groups.entries()]
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([date, list]) => {
-      const sorted = [...list].sort((a, b) => b.amount - a.amount)
+      const sorted = [...list].sort(compareEntriesWithinDay)
       return {
         date,
         entries: sorted,
@@ -125,19 +149,49 @@ export interface Breakdown {
   share: number
 }
 
-/** Spending split by category, largest first. Non-expense outflows are labelled by kind. */
+/** Real spending split by category (`expense`, `emi`, `fees`), largest first. */
 export function spendBreakdown(entries: MoneyEntry[]): Breakdown[] {
   const groups = new Map<string, { label: string; amount: number; count: number }>()
   let total = 0
 
   entries
-    .filter((entry) => entry.direction === 'out')
+    .filter((entry) => expenseKinds.includes(entry.kind))
     .forEach((entry) => {
       const key = entry.kind === 'expense' ? (entry.category ?? 'other') : entry.kind
       const label =
         entry.kind === 'expense'
           ? categoryMeta[(entry.category ?? 'other') as SpendCategory].label
           : kindMeta[entry.kind].label
+      const current = groups.get(key) ?? { label, amount: 0, count: 0 }
+      groups.set(key, {
+        label,
+        amount: current.amount + entry.amount,
+        count: current.count + 1,
+      })
+      total += entry.amount
+    })
+
+  return [...groups.entries()]
+    .map(([key, group]) => ({
+      key,
+      label: group.label,
+      amount: group.amount,
+      count: group.count,
+      share: total > 0 ? group.amount / total : 0,
+    }))
+    .sort((a, b) => b.amount - a.amount)
+}
+
+/** Cash out that is not spending (loan repayments, lending, investments), largest first. */
+export function nonSpendOutBreakdown(entries: MoneyEntry[]): Breakdown[] {
+  const groups = new Map<string, { label: string; amount: number; count: number }>()
+  let total = 0
+
+  entries
+    .filter((entry) => entry.direction === 'out' && !expenseKinds.includes(entry.kind))
+    .forEach((entry) => {
+      const key = entry.kind
+      const label = kindMeta[entry.kind].label
       const current = groups.get(key) ?? { label, amount: 0, count: 0 }
       groups.set(key, {
         label,
@@ -389,55 +443,42 @@ export function monthOf(date: string) {
 }
 
 export interface UpcomingEmi {
+  loanId: string
   label: string
+  lender: string
   amount: number
   dueDate: string
-  /** Whole days from today; 0 means today. */
+  /** Whole days from today; 0 means today, negative means overdue. */
   daysAway: number
 }
 
-/**
- * Projects the next EMI for each recurring EMI label from the last entry's
- * day of month. There is no loan schedule yet — this is an estimate.
- */
-export function upcomingEmis(entries: MoneyEntry[], withinDays = 45): UpcomingEmi[] {
-  const today = startOfDay(new Date())
-  const latest = new Map<string, MoneyEntry>()
+/** Active loans with an unpaid EMI due within `withinDays` (including overdue). */
+export function upcomingEmis(
+  loans: Loan[],
+  withinDays = 7,
+  referenceDate = new Date(),
+): UpcomingEmi[] {
+  const today = startOfDay(referenceDate)
 
-  entries.forEach((entry) => {
-    if (entry.kind !== 'emi') return
-    const key = (entry.note ?? 'EMI').trim().toLowerCase()
-    const current = latest.get(key)
-    if (!current || entry.date > current.date) latest.set(key, entry)
-  })
+  return loans
+    .filter((loan) => loan.status === 'active' && loan.paidEmis < loan.totalEmis)
+    .map((loan) => {
+      const dueDate = nextLoanDueDate(loan)
+      if (!dueDate) return null
 
-  return [...latest.values()]
-    .map((entry) => {
-      const last = parseISODate(entry.date)
-      const day = last.getDate()
-
-      const dayIn = (year: number, month: number) => {
-        const daysInMonth = new Date(year, month + 1, 0).getDate()
-        return new Date(year, month, Math.min(day, daysInMonth))
-      }
-
-      let cursor = new Date(last.getFullYear(), last.getMonth() + 1, 1)
-      let due = dayIn(cursor.getFullYear(), cursor.getMonth())
-
-      // Old seed data can be months behind — roll forward to the next due date.
-      while (due < today) {
-        cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1)
-        due = dayIn(cursor.getFullYear(), cursor.getMonth())
-      }
+      const daysAway = differenceInDays(parseISODate(dueDate), today)
+      if (daysAway > withinDays) return null
 
       return {
-        label: entry.note?.trim() || 'EMI',
-        amount: entry.amount,
-        dueDate: toISODate(due),
-        daysAway: Math.round((due.getTime() - today.getTime()) / 86_400_000),
+        loanId: loan.id,
+        label: loan.name,
+        lender: loan.lender,
+        amount: loan.emiAmount,
+        dueDate,
+        daysAway,
       }
     })
-    .filter((row) => row.daysAway <= withinDays)
+    .filter((row): row is UpcomingEmi => row !== null)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
 }
 

@@ -39,6 +39,7 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor: string; c
 
 const emptyDraft = (date: string, direction: MoneyDirection, kind?: MoneyKind): MoneyEntryDraft => ({
   date,
+  time: '',
   direction,
   kind: kind ?? (direction === 'in' ? 'salary' : 'expense'),
   category: 'food',
@@ -47,6 +48,7 @@ const emptyDraft = (date: string, direction: MoneyDirection, kind?: MoneyKind): 
   note: '',
   person: '',
   projectId: '',
+  loanId: '',
 })
 
 export function MoneyComposer() {
@@ -71,6 +73,7 @@ export function MoneyComposer() {
       const entry = entries.find((item) => item.id === composer.entryId)
       setDraft({
         date: entry?.date ?? toISODate(new Date()),
+        time: entry?.time ?? '',
         direction: entry?.direction ?? 'out',
         kind: entry?.kind ?? 'expense',
         category: entry?.category ?? 'food',
@@ -79,6 +82,7 @@ export function MoneyComposer() {
         note: entry?.note ?? '',
         person: entry?.person ?? '',
         projectId: entry?.projectId ?? '',
+        loanId: entry?.loanId ?? '',
       })
       setExpanded(true)
     } else {
@@ -324,15 +328,26 @@ export function MoneyComposer() {
 
             {expanded ? (
               <div id="money-details" className="animate-fade mt-3.5 space-y-3.5">
-                <Field label="Date" htmlFor="money-date">
-                  <input
-                    id="money-date"
-                    type="date"
-                    value={draft.date}
-                    onChange={(event) => patch({ date: event.target.value || toISODate(new Date()) })}
-                    className={fieldClass}
-                  />
-                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Date" htmlFor="money-date">
+                    <input
+                      id="money-date"
+                      type="date"
+                      value={draft.date}
+                      onChange={(event) => patch({ date: event.target.value || toISODate(new Date()) })}
+                      className={fieldClass}
+                    />
+                  </Field>
+                  <Field label="Time (optional)" htmlFor="money-time">
+                    <input
+                      id="money-time"
+                      type="time"
+                      value={draft.time}
+                      onChange={(event) => patch({ time: event.target.value })}
+                      className={fieldClass}
+                    />
+                  </Field>
+                </div>
 
                 {needsPerson(draft.kind) ? (
                   <Field label="Person" htmlFor="money-person">

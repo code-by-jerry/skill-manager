@@ -1,12 +1,12 @@
 # Daily Jam — Project Status
 
-_Last updated: 2026-11-29 (Phase D complete)_
+_Last updated: 2026-11-29 (Phase E complete)_
 
 Daily Jam is a personal daily workspace: **Study** (learning), **Money** (account book) and
 **Projects** (projects → tasks → subtasks), behind one shell and module switcher.
 
 - Stack: Vite `8.4.0`, React `19.3.1`, TypeScript `7.0.2`, Tailwind CSS `4.3.5`, react-router-dom `7.18.7`, lucide-react `1.82.0`, oxlint `1.95.0`, Firebase Auth + Cloud Firestore (`firebase`), `vite-plugin-pwa`.
-- Data: **Study**, **Money**, and **Projects** all persist in Cloud Firestore under `users/{uid}/...` with `persistentLocalCache`. Theme preference (`loop-theme`) remains in `localStorage`.
+- Data: **Study**, **Money** (entries, loans, recurring rules), and **Projects** all persist in Cloud Firestore under `users/{uid}/...` with `persistentLocalCache`. Theme preference (`loop-theme`) remains in `localStorage`.
 - Run: `npm install` → `npm run dev`; checks: `npm run build`, `npm run lint`.
 
 ## Phase tracker (`ANTIGRAVITY_PLAN.md`)
@@ -17,30 +17,35 @@ Daily Jam is a personal daily workspace: **Study** (learning), **Money** (accoun
 | **Phase B** | Firebase project wiring, Google login, allowlist, Firestore rules | ✅ Done |
 | **Phase C** | Part 1 & Part 2: Money, Projects & Study on Firestore + Settings data tools | ✅ Done |
 | **Phase D** | Deploy to Vercel; PWA manifest, app-shell SW, reload prompt, `/share` target | ✅ Done |
-| **Phase E** | Money depth (loans/EMI, recurring, time field, copy fixes) | ⬜ Next |
-| **Phase F** | Projects depth + quality pass (tests, error boundary, mobile) | ⬜ Not started |
+| **Phase E** | Money depth (loans/EMI, recurring, time field, copy fixes) | ✅ Done |
+| **Phase F** | Projects depth + quality pass (tests, error boundary, mobile) | ⬜ Next |
 
-## What was completed in Phase D
+## What was completed in Phase E
 
-- Added [`vercel.json`](vercel.json) SPA rewrite to `/index.html` while keeping `assets/`, `icons/`, `manifest.webmanifest`, `sw.js`, `workbox-*.js`, `registerSW.js`, and `favicon.svg` directly servable.
-- Added `vite-plugin-pwa` in [`vite.config.ts`](vite.config.ts) with `registerType: 'prompt'`, `devOptions.enabled: false`, app-shell precaching only (no Firestore or Firebase Auth caching), `Daily Jam` web manifest (`standalone`, `#f6f6f2` colors, 192×192, 512×512, and 512×512 maskable icons in [`public/icons/`](public/icons/)), and `share_target` pointing to `/share`.
-- Added `apple-touch-icon` and mobile-web-app meta tags in [`index.html`](index.html), plus [`src/vite-env.d.ts`](src/vite-env.d.ts).
-- Added [`src/components/pwa/PwaUpdatePrompt.tsx`](src/components/pwa/PwaUpdatePrompt.tsx) displaying a non-blocking `"New version available — Reload"` toast when a new service worker is waiting.
-- Added [`src/pages/SharePage.tsx`](src/pages/SharePage.tsx) at `/share` inside `RequireAuth`, preserving shared query params across login redirects and opening `ItemComposer` prefilled with the shared URL/title and source auto-detection.
-- Created [`DEPLOY.md`](DEPLOY.md) and updated [`README.md`](README.md).
+- Added **Loans & EMIs**:
+  - `Loan` and `LoanDraft` types in [`src/data/money/types.ts`](src/data/money/types.ts) plus pure schedule/clamping helpers in [`src/lib/money/loans.ts`](src/lib/money/loans.ts).
+  - [`src/data/money/loansRepository.ts`](src/data/money/loansRepository.ts) storing loans at `users/{uid}/loans/{id}` with bounded query (`orderBy('createdAt', 'desc')`, `limit(200)`) and atomic `writeBatch` operations (`markEmiPaid` and `removeEntryWithLoanRollback`).
+  - Wired `loans` into [`src/store/MoneyProvider.tsx`](src/store/MoneyProvider.tsx) (optimistic mutations + rollback/toast; deleting a linked `emi` entry decrements `paidEmis` and reopens closed loans when needed).
+  - Built [`src/pages/money/MoneyLoansPage.tsx`](src/pages/money/MoneyLoansPage.tsx) and [`src/components/money/LoanDialog.tsx`](src/components/money/LoanDialog.tsx) at `/money/loans` with active/closed sections, progress bars, remaining balance, next due date, `"Mark EMI paid"` (double-mark guarded per due/current month), and delete confirmation.
+  - Updated `upcomingEmis()` in [`src/lib/money/aggregate.ts`](src/lib/money/aggregate.ts) and wired [`src/pages/HomePage.tsx`](src/pages/HomePage.tsx) `"Upcoming EMIs"` card directly to real active loans (next 7 days + overdue).
+- Added **Recurring entries**:
+  - `RecurringEntry` and `RecurringDraft` types + [`src/data/money/recurringRepository.ts`](src/data/money/recurringRepository.ts) at `users/{uid}/recurring/{id}` with chunked `writeBatch` generation.
+  - Built [`src/pages/money/MoneyRecurringPage.tsx`](src/pages/money/MoneyRecurringPage.tsx) and [`src/components/money/RecurringDialog.tsx`](src/components/money/RecurringDialog.tsx) at `/money/recurring`, added `"Due now"` confirmation banner on [`src/pages/money/MoneyOverviewPage.tsx`](src/pages/money/MoneyOverviewPage.tsx), and added recurring due count badge on [`src/pages/HomePage.tsx`](src/pages/HomePage.tsx). Nothing generates silently.
+- Added optional `time` (`HH:mm`) on `MoneyEntry`, input in [`src/components/money/MoneyComposer.tsx`](src/components/money/MoneyComposer.tsx), time display in [`src/components/money/MoneyEntryRow.tsx`](src/components/money/MoneyEntryRow.tsx), and chronological `compareEntriesWithinDay` sorting (untimed entries last) in Transactions (`groupByDate`) and [`src/pages/money/MoneyDailyPage.tsx`](src/pages/money/MoneyDailyPage.tsx).
+- Separated `nonSpendOutBreakdown` (`"Cash out (not spending)"`) from real spending in `"Where it went"` on Overview and Weekly, and added a net-cash vs savings-rate explanation on Overview.
+- Updated [`src/data/backup.ts`](src/data/backup.ts) and [`src/data/money/mock.ts`](src/data/money/mock.ts) so JSON export/import, Clear all my data, and demo data (`2` demo loans) include `loans` and `recurring`.
 
 ## Known issues / decisions to keep
 
 1. `firestore.rules` in the repo contains the user's allowlisted emails — keep `.env.local` untracked and ensure published rules in Firebase Console match `firestore.rules`.
 2. `bookmarkNote` renders on `/bookmarks`, but `ItemComposer` has no input field for it yet.
-3. `HomePage` "Upcoming EMIs" projects from the last `emi` money entry (`upcomingEmis()`); real loan schedule wiring lands in Phase E.
+3. Firestore index note: `loans` and `recurring` queries filter/order single-collection `orderBy('createdAt', 'desc')` (single-field automatic index in Firestore); existing `moneyEntries` queries use single-field `date` index.
 4. `Today` / month boundaries freeze at mount/load; no error boundary, no route-level `React.lazy` splitting, no focus trap in dialogs, and no unit tests yet (Phase F).
 5. Three existing `eslint-disable-next-line react-hooks/exhaustive-deps` comments remain untouched in `ItemComposer.tsx`, `MoneyComposer.tsx`, and `TaskComposer.tsx`.
 
 ## Exact next step
 
-**PHASE E — Money depth** (do not start until the owner says `"next"`):
-1. `Loan` entity + Firestore repository (`users/{uid}/loans/{id}`) and `/money/loans` screen (`x of y EMIs paid`, remaining amount, next due date, progress bar).
-2. `"Mark EMI paid"` action creating a linked `emi` money entry (`loanId`) and incrementing/auto-closing the loan; wire Home `"Upcoming EMIs"` card to real loan data.
-3. Monthly recurring entries (`recurring` collection) with a `"Due now"` banner that generates entries on confirm.
-4. Optional `time` (`HH:mm`) field on money entries, chronological sorting in Daily and Transactions, and Money copy clarifications (`"cash out vs spending"`, `"net cash vs savings rate"`).
+**PHASE F — Projects depth & quality pass** (do not start until the owner says `"next"`):
+1. Due-date views (`Today`, `This week`, `Overdue`) and quick-add task input on `ProjectBoardPage`, plus drag/drop + menu reordering reliability.
+2. App-level React `ErrorBoundary`, `vitest` setup, and unit tests for `aggregate.ts`, `loans.ts`, and Study progress/streak logic.
+3. Full responsive pass (375px / 768px / desktop, light & dark modes) and final cleanup.

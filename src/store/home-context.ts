@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { MoneyEntry } from '../data/money/types'
+import type { Loan, MoneyEntry, RecurringEntry } from '../data/money/types'
 import type { Project, ProjectTask } from '../data/projects/types'
 
 export type HomeStatus = 'loading' | 'ready' | 'error'
@@ -9,6 +9,8 @@ export interface HomeContextValue {
   /** 'YYYY-MM-DD' for the day the data was loaded. */
   today: string
   entries: MoneyEntry[]
+  loans: Loan[]
+  recurring: RecurringEntry[]
   projects: Project[]
   tasks: ProjectTask[]
   reload: () => void
