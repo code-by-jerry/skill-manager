@@ -35,9 +35,11 @@ function redirectTarget(state: unknown): string {
 }
 
 export function LoginPage() {
-  const { user, loading, signingIn, authError, signInWithGoogle } = useAuth()
+  const { user, isFullUser, loading, signingIn, authError, signInWithGoogle } = useAuth()
   const location = useLocation()
-  const destination = redirectTarget(location.state)
+  const rawDestination = redirectTarget(location.state)
+  const destination =
+    !isFullUser && rawDestination === '/' ? '/projects' : rawDestination
 
   if (!loading && user) {
     return <Navigate to={destination} replace />

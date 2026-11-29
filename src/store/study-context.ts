@@ -49,6 +49,11 @@ export interface StudyContextValue {
 }
 
 export const StudyContext = createContext<StudyContextValue | null>(null)
+
+export function useOptionalStudy() {
+  return useContext(StudyContext)
+}
+
 export function useStudy() {
   const context = useContext(StudyContext)
   if (!context) throw new Error('useStudy must be used inside StudyStoreProvider')

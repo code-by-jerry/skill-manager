@@ -10,12 +10,12 @@ import type {
 } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
 import { taskColumns, taskPriorityMeta, taskStatusMeta } from '../../lib/projects/meta'
-import { isOwnedProject } from '../../lib/projects/shared'
+import { canDeleteProjectTask, isOwnedProject } from '../../lib/projects/shared'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useAuth } from '../../store/auth-context'
-import { useComposer } from '../../store/composer-context'
 import { useProjects } from '../../store/projects-context'
-import { useStudy } from '../../store/study-context'
+import { useOptionalStudy } from '../../store/study-context'
+import { useToast } from '../../store/toast-context'
 import { ConfirmDialog } from '../ui/confirm-dialog'
 
 const fieldClass =
@@ -70,8 +70,10 @@ function buildInitialDraft(
 function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
   const { user } = useAuth()
   const { composer, projects, closeComposer, saveTask, deleteTask } = useProjects()
-  const { dashboard, milestones } = useStudy()
-  const { notify } = useComposer()
+  const study = useOptionalStudy()
+  const dashboard = study?.dashboard ?? null
+  const milestones = useMemo(() => study?.milestones ?? [], [study?.milestones])
+  const { notify } = useToast()
 
   const skillNames = useMemo(
     () => new Map((dashboard?.skills ?? []).map((skill) => [skill.id, skill.name])),
@@ -128,6 +130,15 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
 
   const selectedProject = projects.find((project) => project.id === draft.projectId)
   const canLinkMilestone = isOwnedProject(selectedProject, user?.uid)
+  const allowDelete = Boolean(
+    editing &&
+      canDeleteProjectTask(
+        projects.find((project) => project.id === editing.projectId),
+        editing,
+        user?.email,
+        user?.uid,
+      ),
+  )
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
@@ -409,7 +420,7 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                 </p>
               ) : null}
               <div className="flex items-center gap-2">
-                {editing ? (
+                {allowDelete ? (
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}

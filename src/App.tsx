@@ -88,7 +88,7 @@ function AuthScreenSkeleton() {
 }
 
 function RequireAuth() {
-  const { user, loading } = useAuth()
+  const { user, isFullUser, loading } = useAuth()
   const location = useLocation()
 
   if (loading) {
@@ -98,6 +98,16 @@ function RequireAuth() {
   if (!user) {
     const from = `${location.pathname}${location.search}${location.hash}`
     return <Navigate to="/login" replace state={{ from }} />
+  }
+
+  if (!isFullUser) {
+    return (
+      <ToastProvider>
+        <ProjectsProvider>
+          <Outlet />
+        </ProjectsProvider>
+      </ToastProvider>
+    )
   }
 
   return (
@@ -114,6 +124,19 @@ function RequireAuth() {
       </StudyStoreProvider>
     </ToastProvider>
   )
+}
+
+function RequireFullUser() {
+  const { isFullUser } = useAuth()
+  if (!isFullUser) {
+    return <Navigate to="/projects" replace />
+  }
+  return <Outlet />
+}
+
+function FallbackRedirect() {
+  const { isFullUser } = useAuth()
+  return <Navigate to={isFullUser ? '/' : '/projects'} replace />
 }
 
 export default function App() {
@@ -139,37 +162,40 @@ export default function App() {
 
                   <Route element={<RequireAuth />}>
                     <Route element={<AppShell />}>
-                      <Route element={<HomeProvider />}>
-                        <Route index element={<HomePage />} />
+                      <Route element={<RequireFullUser />}>
+                        <Route element={<HomeProvider />}>
+                          <Route index element={<HomePage />} />
+                        </Route>
+
+                        <Route path="study" element={<DashboardPage />} />
+                        <Route path="learning" element={<MyLearningPage />} />
+                        <Route path="skills" element={<SkillsPage />} />
+                        <Route path="skills/:id" element={<SkillDetailPage />} />
+                        <Route path="bookmarks" element={<BookmarksPage />} />
+                        <Route path="archive" element={<ArchivePage />} />
+                        <Route path="activity" element={<ActivityPage />} />
+                        <Route path="share" element={<SharePage />} />
+
+                        <Route path="money">
+                          <Route index element={<MoneyOverviewPage />} />
+                          <Route path="transactions" element={<MoneyTransactionsPage />} />
+                          <Route path="daily" element={<MoneyDailyPage />} />
+                          <Route path="weekly" element={<MoneyWeeklyPage />} />
+                          <Route path="monthly" element={<MoneyMonthlyPage />} />
+                          <Route path="loans" element={<MoneyLoansPage />} />
+                          <Route path="recurring" element={<MoneyRecurringPage />} />
+                          <Route path="reports" element={<MoneyReportsPage />} />
+                        </Route>
                       </Route>
 
-                      <Route path="study" element={<DashboardPage />} />
-                      <Route path="learning" element={<MyLearningPage />} />
-                      <Route path="skills" element={<SkillsPage />} />
-                      <Route path="skills/:id" element={<SkillDetailPage />} />
-                      <Route path="bookmarks" element={<BookmarksPage />} />
-                      <Route path="archive" element={<ArchivePage />} />
-                      <Route path="activity" element={<ActivityPage />} />
                       <Route path="settings" element={<SettingsPage />} />
-                      <Route path="share" element={<SharePage />} />
-
-                      <Route path="money">
-                        <Route index element={<MoneyOverviewPage />} />
-                        <Route path="transactions" element={<MoneyTransactionsPage />} />
-                        <Route path="daily" element={<MoneyDailyPage />} />
-                        <Route path="weekly" element={<MoneyWeeklyPage />} />
-                        <Route path="monthly" element={<MoneyMonthlyPage />} />
-                        <Route path="loans" element={<MoneyLoansPage />} />
-                        <Route path="recurring" element={<MoneyRecurringPage />} />
-                        <Route path="reports" element={<MoneyReportsPage />} />
-                      </Route>
 
                       <Route path="projects">
                         <Route index element={<ProjectsPage />} />
                         <Route path="board" element={<ProjectBoardPage />} />
                       </Route>
 
-                      <Route path="*" element={<Navigate to="/" replace />} />
+                      <Route path="*" element={<FallbackRedirect />} />
                     </Route>
                   </Route>
                 </Routes>

@@ -7,10 +7,12 @@ import {
   PencilLine,
   Plus,
   Trash2,
+  Users,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AddProjectDialog } from '../../components/projects/AddProjectDialog'
+import { ProjectTeamDialog } from '../../components/projects/ProjectTeamDialog'
 import { ActionMenu } from '../../components/ui/action-menu'
 import { Badge } from '../../components/ui/badge'
 import { Card, CardHeader } from '../../components/ui/card'
@@ -29,18 +31,32 @@ import {
   projectProgress,
   projectStatusMeta,
 } from '../../lib/projects/meta'
-import { isOwnedProject } from '../../lib/projects/shared'
+import {
+  getProjectViewerRole,
+  isOwnedProject,
+  isProjectManager,
+  type ProjectViewerRole,
+} from '../../lib/projects/shared'
 import { useAuth } from '../../store/auth-context'
 import { useClock } from '../../store/clock-context'
-import { useComposer } from '../../store/composer-context'
 import { useProjects } from '../../store/projects-context'
-import { useStudy } from '../../store/study-context'
+import { useOptionalStudy } from '../../store/study-context'
+import { useToast } from '../../store/toast-context'
+
+const roleBadgeMeta: Record<ProjectViewerRole, { label: string; tone: 'accent' | 'info' | 'neutral' }> = {
+  owner: { label: 'Owner', tone: 'accent' },
+  manager: { label: 'Manager', tone: 'info' },
+  member: { label: 'Member', tone: 'neutral' },
+}
 
 export function ProjectsPage() {
   const navigate = useNavigate()
-  const { user } = useAuth()
-  const { milestones } = useStudy()
-  const ownedMilestoneIds = useMemo(() => new Set(milestones.map((m) => m.id)), [milestones])
+  const { user, isFullUser } = useAuth()
+  const study = useOptionalStudy()
+  const ownedMilestoneIds = useMemo(
+    () => new Set((study?.milestones ?? []).map((m) => m.id)),
+    [study?.milestones],
+  )
   const { today } = useClock()
   const {
     status,
@@ -56,11 +72,12 @@ export function ProjectsPage() {
     moveTask,
     openComposer,
   } = useProjects()
-  const { notify } = useComposer()
+  const { notify } = useToast()
   const [dialogState, setDialogState] = useState<{ open: boolean; project: Project | null }>({
     open: false,
     project: null,
   })
+  const [teamProjectId, setTeamProjectId] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<Project | null>(null)
   const [showArchived, setShowArchived] = useState(false)
 
@@ -72,6 +89,14 @@ export function ProjectsPage() {
   const activeProjects = useMemo(
     () => projects.filter((project) => !project.archived),
     [projects],
+  )
+  const ownedActiveProjects = useMemo(
+    () => activeProjects.filter((project) => isOwnedProject(project, user?.uid)),
+    [activeProjects, user?.uid],
+  )
+  const sharedActiveProjects = useMemo(
+    () => activeProjects.filter((project) => !isOwnedProject(project, user?.uid)),
+    [activeProjects, user?.uid],
   )
   const archivedProjects = useMemo(
     () => projects.filter((project) => Boolean(project.archived)),
@@ -147,9 +172,126 @@ export function ProjectsPage() {
     setDialogState({ open: false, project: null })
   }
 
+  const teamProject = teamProjectId ? projects.find((project) => project.id === teamProjectId) ?? null : null
+
   const deleteTaskCount = confirmDelete
     ? tasks.filter((task) => task.projectId === confirmDelete.id).length
     : 0
+
+  const renderProjectCard = (project: Project) => {
+    const projectTasks = tasks.filter((task) => task.projectId === project.id)
+    const progress = projectProgress(projectTasks)
+    const color = projectColorStyles[project.color]
+    const open = projectTasks.filter((task) => task.status !== 'done').length
+    const isOwner = isOwnedProject(project, user?.uid)
+    const isManager = isProjectManager(project, user?.email, user?.uid)
+    const viewerRole = getProjectViewerRole(project, user?.email, user?.uid)
+    const spend = isOwner
+      ? totalsFor(entries.filter((entry) => entry.projectId === project.id)).expense
+      : 0
+
+    return (
+      <article
+        key={project.id}
+        className="group flex flex-col rounded-card border border-line bg-surface p-5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lift"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <span className={cn('grid size-8 place-items-center rounded-lg', color.soft, color.text)}>
+            <FolderKanban className="size-4" strokeWidth={1.9} aria-hidden="true" />
+          </span>
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {viewerRole ? (
+              <Badge tone={roleBadgeMeta[viewerRole].tone}>
+                {roleBadgeMeta[viewerRole].label}
+              </Badge>
+            ) : null}
+            <Badge tone={projectStatusMeta[project.status].tone}>
+              {projectStatusMeta[project.status].label}
+            </Badge>
+            <ActionMenu
+              label={`Actions for ${project.name}`}
+              triggerClassName="size-8"
+              actions={[
+                {
+                  label: 'Open board',
+                  icon: ArrowUpRight,
+                  onSelect: () => navigate(`/projects/board?project=${project.id}`),
+                },
+                {
+                  label: isManager ? `Manage team (${project.team.length})` : `View team (${project.team.length})`,
+                  icon: Users,
+                  onSelect: () => setTeamProjectId(project.id),
+                },
+                ...(isManager
+                  ? [
+                      {
+                        label: 'Edit project',
+                        icon: PencilLine,
+                        onSelect: () => setDialogState({ open: true, project }),
+                      },
+                      {
+                        label: 'Archive project',
+                        icon: Archive,
+                        onSelect: () => {
+                          archiveProject(project.id)
+                          notify(`${project.name} moved to Archived.`)
+                        },
+                      },
+                    ]
+                  : []),
+                ...(isOwner
+                  ? [
+                      {
+                        label: 'Delete project',
+                        icon: Trash2,
+                        tone: 'danger' as const,
+                        onSelect: () => setConfirmDelete(project),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
+        </div>
+
+        <Link to={`/projects/board?project=${project.id}`} className="mt-3 flex flex-1 flex-col">
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-ink">
+            {project.name}
+          </h2>
+          <p className="mt-1.5 line-clamp-2 min-h-[34px] text-[12.5px] leading-relaxed text-ink-soft">
+            {project.description}
+          </p>
+
+          <div className="mt-4">
+            <ProgressBar
+              value={progress.percent}
+              size="sm"
+              tone={project.status === 'done' ? 'success' : 'accent'}
+              label={`${project.name} progress`}
+            />
+            <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-muted">
+              <span>
+                {progress.done}/{progress.total} tasks done
+                {spend > 0 ? ` · ${formatMoney(spend)} spent` : ''}
+              </span>
+              <span>{open} open</span>
+            </div>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between border-t border-line/70 pt-3 text-[11px] text-muted">
+            <span>
+              Target {project.dueDate ? formatTargetDate(project.dueDate) : '—'} ·{' '}
+              {project.team.length} {project.team.length === 1 ? 'person' : 'people'}
+            </span>
+            <span className="inline-flex items-center gap-1 text-ink-soft transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+              Open board
+              <ArrowUpRight className="size-3" strokeWidth={2} aria-hidden="true" />
+            </span>
+          </div>
+        </Link>
+      </article>
+    )
+  }
 
   return (
     <div className="animate-rise">
@@ -163,7 +305,9 @@ export function ProjectsPage() {
           </h1>
           <p className="mt-2 max-w-md text-[13px] leading-relaxed text-ink-soft">
             {activeProjects.length === 0
-              ? 'One project, a few tasks, and the whole thing stops living in your head.'
+              ? isFullUser
+                ? 'One project, a few tasks, and the whole thing stops living in your head.'
+                : 'Shared projects you have been invited to appear here.'
               : `${activeProjects.filter((project) => project.status === 'active').length} active projects · ${openTasks.length} open tasks · ${overdue.length} overdue.`}
           </p>
         </div>
@@ -176,14 +320,16 @@ export function ProjectsPage() {
             Open board
             <ArrowUpRight className="size-3.5" strokeWidth={2} aria-hidden="true" />
           </Link>
-          <button
-            type="button"
-            onClick={() => setDialogState({ open: true, project: null })}
-            className="inline-flex h-[38px] items-center gap-2 rounded-xl bg-accent px-3.5 text-[12.5px] font-semibold text-white shadow-card transition-colors duration-200 hover:bg-accent-hover dark:text-canvas"
-          >
-            <Plus className="size-4" strokeWidth={2.3} aria-hidden="true" />
-            New project
-          </button>
+          {isFullUser ? (
+            <button
+              type="button"
+              onClick={() => setDialogState({ open: true, project: null })}
+              className="inline-flex h-[38px] items-center gap-2 rounded-xl bg-accent px-3.5 text-[12.5px] font-semibold text-white shadow-card transition-colors duration-200 hover:bg-accent-hover dark:text-canvas"
+            >
+              <Plus className="size-4" strokeWidth={2.3} aria-hidden="true" />
+              New project
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -193,114 +339,51 @@ export function ProjectsPage() {
             icon={FolderKanban}
             title={archivedProjects.length > 0 ? 'No active projects' : 'No projects yet'}
             description={
-              archivedProjects.length > 0
-                ? 'All your projects are archived below, or you can start a fresh one.'
-                : 'Start with the thing that has been on your mind the longest. A name is enough.'
+              !isFullUser
+                ? 'Ask a project owner or manager to add your Google account to a project team.'
+                : archivedProjects.length > 0
+                  ? 'All your projects are archived below, or you can start a fresh one.'
+                  : 'Start with the thing that has been on your mind the longest. A name is enough.'
             }
             action={
-              <button
-                type="button"
-                onClick={() => setDialogState({ open: true, project: null })}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[12.5px] font-medium text-white hover:bg-accent-hover dark:text-canvas"
-              >
-                <Plus className="size-3.5" strokeWidth={2.3} aria-hidden="true" />
-                {archivedProjects.length > 0 ? 'New project' : 'Create your first project'}
-              </button>
+              isFullUser ? (
+                <button
+                  type="button"
+                  onClick={() => setDialogState({ open: true, project: null })}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[12.5px] font-medium text-white hover:bg-accent-hover dark:text-canvas"
+                >
+                  <Plus className="size-3.5" strokeWidth={2.3} aria-hidden="true" />
+                  {archivedProjects.length > 0 ? 'New project' : 'Create your first project'}
+                </button>
+              ) : undefined
             }
           />
         </Card>
       ) : (
-        <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {activeProjects.map((project) => {
-            const projectTasks = tasks.filter((task) => task.projectId === project.id)
-            const progress = projectProgress(projectTasks)
-            const color = projectColorStyles[project.color]
-            const open = projectTasks.filter((task) => task.status !== 'done').length
-            const spend = isOwnedProject(project, user?.uid)
-              ? totalsFor(entries.filter((entry) => entry.projectId === project.id)).expense
-              : 0
+        <div className="mt-7 space-y-7">
+          {ownedActiveProjects.length > 0 ? (
+            <section>
+              {sharedActiveProjects.length > 0 ? (
+                <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  My projects ({ownedActiveProjects.length})
+                </h2>
+              ) : null}
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {ownedActiveProjects.map((project) => renderProjectCard(project))}
+              </div>
+            </section>
+          ) : null}
 
-            return (
-              <article
-                key={project.id}
-                className="group flex flex-col rounded-card border border-line bg-surface p-5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lift"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <span className={cn('grid size-8 place-items-center rounded-lg', color.soft, color.text)}>
-                    <FolderKanban className="size-4" strokeWidth={1.9} aria-hidden="true" />
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <Badge tone={projectStatusMeta[project.status].tone}>
-                      {projectStatusMeta[project.status].label}
-                    </Badge>
-                    <ActionMenu
-                      label={`Actions for ${project.name}`}
-                      triggerClassName="size-8"
-                      actions={[
-                        {
-                          label: 'Open board',
-                          icon: ArrowUpRight,
-                          onSelect: () => navigate(`/projects/board?project=${project.id}`),
-                        },
-                        {
-                          label: 'Edit project',
-                          icon: PencilLine,
-                          onSelect: () => setDialogState({ open: true, project }),
-                        },
-                        {
-                          label: 'Archive project',
-                          icon: Archive,
-                          onSelect: () => {
-                            archiveProject(project.id)
-                            notify(`${project.name} moved to Archived.`)
-                          },
-                        },
-                        {
-                          label: 'Delete project',
-                          icon: Trash2,
-                          tone: 'danger',
-                          onSelect: () => setConfirmDelete(project),
-                        },
-                      ]}
-                    />
-                  </div>
-                </div>
-
-                <Link to={`/projects/board?project=${project.id}`} className="mt-3 flex flex-1 flex-col">
-                  <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-ink">
-                    {project.name}
-                  </h2>
-                  <p className="mt-1.5 line-clamp-2 min-h-[34px] text-[12.5px] leading-relaxed text-ink-soft">
-                    {project.description}
-                  </p>
-
-                  <div className="mt-4">
-                    <ProgressBar
-                      value={progress.percent}
-                      size="sm"
-                      tone={project.status === 'done' ? 'success' : 'accent'}
-                      label={`${project.name} progress`}
-                    />
-                    <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-muted">
-                      <span>
-                        {progress.done}/{progress.total} tasks done
-                        {spend > 0 ? ` · ${formatMoney(spend)} spent` : ''}
-                      </span>
-                      <span>{open} open</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between border-t border-line/70 pt-3 text-[11px] text-muted">
-                    <span>Target {project.dueDate ? formatTargetDate(project.dueDate) : '—'}</span>
-                    <span className="inline-flex items-center gap-1 text-ink-soft transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                      Open board
-                      <ArrowUpRight className="size-3" strokeWidth={2} aria-hidden="true" />
-                    </span>
-                  </div>
-                </Link>
-              </article>
-            )
-          })}
+          {sharedActiveProjects.length > 0 ? (
+            <section>
+              <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                Shared with me ({sharedActiveProjects.length})
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {sharedActiveProjects.map((project) => renderProjectCard(project))}
+              </div>
+            </section>
+          ) : null}
         </div>
       )}
 
@@ -400,6 +483,9 @@ export function ProjectsPage() {
               {archivedProjects.map((project) => {
                 const count = tasks.filter((task) => task.projectId === project.id).length
                 const color = projectColorStyles[project.color]
+                const viewerRole = getProjectViewerRole(project, user?.email, user?.uid)
+                const canRestore = isProjectManager(project, user?.email, user?.uid)
+                const canDelete = isOwnedProject(project, user?.uid)
 
                 return (
                   <div
@@ -409,7 +495,14 @@ export function ProjectsPage() {
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <span className={cn('size-2 shrink-0 rounded-full', color.dot)} aria-hidden="true" />
                       <div className="min-w-0">
-                        <p className="truncate text-[13px] font-medium text-ink">{project.name}</p>
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-[13px] font-medium text-ink">{project.name}</p>
+                          {viewerRole ? (
+                            <Badge tone={roleBadgeMeta[viewerRole].tone}>
+                              {roleBadgeMeta[viewerRole].label}
+                            </Badge>
+                          ) : null}
+                        </div>
                         <p className="text-[11px] text-muted">
                           {count} {count === 1 ? 'task' : 'tasks'} · {projectStatusMeta[project.status].label}
                         </p>
@@ -417,25 +510,29 @@ export function ProjectsPage() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          restoreProject(project.id)
-                          notify(`${project.name} restored.`)
-                        }}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[11.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
-                      >
-                        <ArchiveRestore className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
-                        Restore
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDelete(project)}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[11.5px] font-medium text-muted transition-colors hover:border-danger/40 hover:bg-danger-soft hover:text-danger"
-                      >
-                        <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
-                        Delete
-                      </button>
+                      {canRestore ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            restoreProject(project.id)
+                            notify(`${project.name} restored.`)
+                          }}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[11.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+                        >
+                          <ArchiveRestore className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                          Restore
+                        </button>
+                      ) : null}
+                      {canDelete ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(project)}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[11.5px] font-medium text-muted transition-colors hover:border-danger/40 hover:bg-danger-soft hover:text-danger"
+                        >
+                          <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                          Delete
+                        </button>
+                      ) : null}
                     </div>
                   </div>
                 )
@@ -452,6 +549,10 @@ export function ProjectsPage() {
           onClose={() => setDialogState({ open: false, project: null })}
           onSave={handleSave}
         />
+      ) : null}
+
+      {teamProject ? (
+        <ProjectTeamDialog project={teamProject} onClose={() => setTeamProjectId(null)} />
       ) : null}
 
       {confirmDelete ? (

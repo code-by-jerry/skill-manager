@@ -132,6 +132,77 @@ export function isOwnedProject(
   return Boolean(uid && project && project.ownerUid === uid)
 }
 
+export const MAX_PROJECT_TEAM_SIZE = 25
+
+export type ProjectViewerRole = 'owner' | 'manager' | 'member'
+
+export function getProjectViewerRole(
+  project: Pick<Project, 'ownerUid' | 'managers' | 'participants'> | undefined,
+  email: string | null | undefined,
+  uid: string | null | undefined,
+): ProjectViewerRole | null {
+  if (!project) return null
+  if (uid && project.ownerUid === uid) return 'owner'
+  const normalized = email ? normalizeEmail(email) : ''
+  if (!normalized) return null
+  if (project.managers.includes(normalized)) return 'manager'
+  if (project.participants.includes(normalized)) return 'member'
+  return null
+}
+
+export function isProjectManager(
+  project: Pick<Project, 'ownerUid' | 'managers' | 'participants'> | undefined,
+  email: string | null | undefined,
+  uid: string | null | undefined,
+): boolean {
+  const role = getProjectViewerRole(project, email, uid)
+  return role === 'owner' || role === 'manager'
+}
+
+export function canDeleteProjectTask(
+  project: Pick<Project, 'ownerUid' | 'managers' | 'participants'> | undefined,
+  task: Pick<ProjectTask, 'createdByEmail'>,
+  email: string | null | undefined,
+  uid: string | null | undefined,
+): boolean {
+  if (isProjectManager(project, email, uid)) return true
+  const normalized = email ? normalizeEmail(email) : ''
+  if (!normalized) return false
+  return normalizeEmail(task.createdByEmail) === normalized
+}
+
+export function validateTeamMemberCandidate(input: {
+  rawEmail: string
+  existingTeam: TeamMember[]
+  requestedRole: 'manager' | 'member'
+  viewerIsOwner: boolean
+  isTargetFullUser: boolean
+}): { ok: true; email: string; role: 'manager' | 'member' } | { ok: false; error: string } {
+  const email = normalizeEmail(input.rawEmail)
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: false, error: 'Enter a valid Gmail address.' }
+  }
+  if (input.existingTeam.length >= MAX_PROJECT_TEAM_SIZE) {
+    return { ok: false, error: `A project can have at most ${MAX_PROJECT_TEAM_SIZE} team members.` }
+  }
+  if (input.existingTeam.some((member) => normalizeEmail(member.email) === email)) {
+    return { ok: false, error: 'That Google account is already on the team.' }
+  }
+  if (input.requestedRole === 'manager') {
+    if (!input.viewerIsOwner) {
+      return { ok: false, error: 'Only the project owner can add Managers.' }
+    }
+    if (!input.isTargetFullUser) {
+      return { ok: false, error: 'Only allow-listed workspace accounts can be Managers.' }
+    }
+  }
+  return {
+    ok: true,
+    email,
+    role: input.requestedRole === 'manager' && input.viewerIsOwner && input.isTargetFullUser ? 'manager' : 'member',
+  }
+}
+
 export interface ProjectMigrationItemPlan {
   project: Project
   projectAlreadyExists: boolean

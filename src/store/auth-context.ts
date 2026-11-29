@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth'
 
 export interface AuthContextValue {
   user: User | null
+  isFullUser: boolean
   loading: boolean
   signingIn: boolean
   authError: string | null

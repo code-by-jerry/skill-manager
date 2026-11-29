@@ -1,6 +1,7 @@
-import { LayoutGrid, List, Plus, Search, SearchX, X } from 'lucide-react'
+import { LayoutGrid, List, Plus, Search, SearchX, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { ProjectTeamDialog } from '../../components/projects/ProjectTeamDialog'
 import { TaskCard } from '../../components/projects/TaskCard'
 import { ActionMenu } from '../../components/ui/action-menu'
 import { Badge } from '../../components/ui/badge'
@@ -24,12 +25,12 @@ import {
   taskStatusMeta,
   type TaskDueFilter,
 } from '../../lib/projects/meta'
-import { isOwnedProject } from '../../lib/projects/shared'
+import { canDeleteProjectTask, isOwnedProject } from '../../lib/projects/shared'
 import { useAuth } from '../../store/auth-context'
 import { useClock } from '../../store/clock-context'
-import { useComposer } from '../../store/composer-context'
 import { useProjects } from '../../store/projects-context'
-import { useStudy } from '../../store/study-context'
+import { useOptionalStudy } from '../../store/study-context'
+import { useToast } from '../../store/toast-context'
 
 const columnTone: Record<TaskStatus, string> = {
   todo: 'bg-muted',
@@ -59,9 +60,11 @@ export function ProjectBoardPage() {
     deleteTask,
     openComposer,
   } = useProjects()
-  const { status: studyStatus, milestones } = useStudy()
+  const study = useOptionalStudy()
+  const studyStatus = study?.status ?? 'ready'
+  const milestones = useMemo(() => study?.milestones ?? [], [study?.milestones])
   const ownedMilestoneIds = useMemo(() => new Set(milestones.map((m) => m.id)), [milestones])
-  const { notify } = useComposer()
+  const { notify } = useToast()
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState<'board' | 'list'>('board')
   const [query, setQuery] = useState('')
@@ -76,6 +79,7 @@ export function ProjectBoardPage() {
     done: false,
   })
   const [confirmDeleteTask, setConfirmDeleteTask] = useState<ProjectTask | null>(null)
+  const [teamOpen, setTeamOpen] = useState(false)
   const [dragging, setDragging] = useState<string | null>(null)
   const [overColumn, setOverColumn] = useState<TaskStatus | null>(null)
   const [isTouchDevice] = useState(
@@ -216,6 +220,24 @@ export function ProjectBoardPage() {
     )
   }
 
+  if (status === 'ready' && projectFilter !== 'all' && !selectedProject) {
+    return (
+      <Card className="mx-auto mt-8 max-w-md p-8 text-center sm:mt-16">
+        <h2 className="text-[16px] font-semibold">You no longer have access to this project</h2>
+        <p className="mt-1.5 text-[12.5px] text-muted">
+          Ask the project owner or a manager if you still need access, or view your other projects.
+        </p>
+        <button
+          type="button"
+          onClick={() => setParams({}, { replace: true })}
+          className="mt-5 inline-flex h-9 items-center rounded-xl bg-accent px-4 text-[13px] font-medium text-white hover:bg-accent-hover dark:text-canvas"
+        >
+          View all projects
+        </button>
+      </Card>
+    )
+  }
+
   const defaultProjectId =
     projectFilter !== 'all' ? projectFilter : (activeProjects[0]?.id ?? projects[0]?.id ?? '')
 
@@ -274,6 +296,17 @@ export function ProjectBoardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {selectedProject ? (
+            <button
+              type="button"
+              onClick={() => setTeamOpen(true)}
+              className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-[12.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+            >
+              <Users className="size-3.5" strokeWidth={2} aria-hidden="true" />
+              Team ({selectedProject.team.length})
+            </button>
+          ) : null}
+
           <div className="inline-flex rounded-xl border border-line bg-surface p-1">
             {([
               { id: 'board' as const, label: 'Board', icon: LayoutGrid },
@@ -480,6 +513,7 @@ export function ProjectBoardPage() {
                         task={task}
                         project={taskProject}
                         showLearningBadge={showLearningBadge}
+                        canDelete={canDeleteProjectTask(taskProject, task, user?.email, user?.uid)}
                         onEdit={(item) => handleEdit(item.id)}
                         onToggleDone={(item) => moveTask(item.id, item.status === 'done' ? 'todo' : 'done')}
                         onMove={moveTask}
@@ -626,11 +660,15 @@ export function ProjectBoardPage() {
                                     label: `Move to ${taskStatusMeta[col].label}`,
                                     onSelect: () => moveTask(task.id, col),
                                   })),
-                                {
-                                  label: 'Delete task',
-                                  tone: 'danger',
-                                  onSelect: () => setConfirmDeleteTask(task),
-                                },
+                                ...(canDeleteProjectTask(project, task, user?.email, user?.uid)
+                                  ? [
+                                      {
+                                        label: 'Delete task',
+                                        tone: 'danger' as const,
+                                        onSelect: () => setConfirmDeleteTask(task),
+                                      },
+                                    ]
+                                  : []),
                               ]}
                             />
                           </li>
@@ -704,6 +742,10 @@ export function ProjectBoardPage() {
             ? 'Use the card menu (⋯) to move, edit, or delete any task.'
             : 'Drag a card between columns — or use its menu (⋯), which works on touch and keyboard.'}
         </p>
+      ) : null}
+
+      {selectedProject && teamOpen ? (
+        <ProjectTeamDialog project={selectedProject} onClose={() => setTeamOpen(false)} />
       ) : null}
 
       {confirmDeleteTask ? (

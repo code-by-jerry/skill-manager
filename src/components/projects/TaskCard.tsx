@@ -19,6 +19,7 @@ export function TaskCard({
   task,
   project,
   showLearningBadge = false,
+  canDelete = true,
   onEdit,
   onToggleDone,
   onMove,
@@ -30,6 +31,7 @@ export function TaskCard({
   task: ProjectTask
   project?: Project
   showLearningBadge?: boolean
+  canDelete?: boolean
   onEdit: (task: ProjectTask) => void
   onToggleDone: (task: ProjectTask) => void
   onMove: (taskId: string, status: ProjectTask['status']) => void
@@ -54,12 +56,16 @@ export function TaskCard({
         icon: ArrowRight,
         onSelect: () => onMove(task.id, status),
       })),
-    {
-      label: 'Delete task',
-      icon: Trash2,
-      tone: 'danger' as const,
-      onSelect: () => onDelete(task),
-    },
+    ...(canDelete
+      ? [
+          {
+            label: 'Delete task',
+            icon: Trash2,
+            tone: 'danger' as const,
+            onSelect: () => onDelete(task),
+          },
+        ]
+      : []),
   ]
 
   const handleDragStart = (event: DragEvent<HTMLElement>) => {

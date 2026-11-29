@@ -6,6 +6,7 @@ import type {
   ProjectTask,
   TaskDraft,
   TaskStatus,
+  TeamMember,
 } from '../data/projects/types'
 
 export type ProjectsStatus = 'loading' | 'ready' | 'error'
@@ -33,6 +34,7 @@ export interface ProjectsContextValue {
   toggleSubtask: (taskId: string, subtaskId: string) => void
   addProject: (draft: ProjectDraft) => void
   updateProject: (projectId: string, draft: ProjectDraft) => void
+  updateProjectTeam: (projectId: string, team: TeamMember[]) => Promise<boolean>
   archiveProject: (projectId: string) => void
   restoreProject: (projectId: string) => void
   deleteProject: (projectId: string) => void

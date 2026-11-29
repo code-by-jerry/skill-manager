@@ -2,8 +2,15 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useLocation } from 'react-router-dom'
 import { TaskComposer } from '../components/projects/TaskComposer'
 import { ConfirmDialog } from '../components/ui/confirm-dialog'
-import { projectsApi } from '../data/projects/repository'
-import type { Project, ProjectDraft, ProjectTask, TaskStatus } from '../data/projects/types'
+import { projectsApi, isPermissionDeniedError } from '../data/projects/repository'
+import type {
+  Project,
+  ProjectDraft,
+  ProjectTask,
+  TaskStatus,
+  TeamMember,
+} from '../data/projects/types'
+import { isFullUserEmail } from '../lib/auth/allowlist'
 import {
   deriveRoleArrays,
   generateProjectKey,
@@ -11,15 +18,15 @@ import {
   normalizeEmail,
 } from '../lib/projects/shared'
 import { useAuth } from './auth-context'
-import { useComposer } from './composer-context'
-import { useMoney } from './money-context'
+import { useOptionalMoney } from './money-context'
 import type {
   ProjectsContextValue,
   ProjectsStatus,
   TaskComposerState,
 } from './projects-context'
 import { ProjectsContext } from './projects-context'
-import { useStudy } from './study-context'
+import { useOptionalStudy } from './study-context'
+import { useToast } from './toast-context'
 
 const closedComposer: TaskComposerState = {
   open: false,
@@ -32,10 +39,13 @@ const closedComposer: TaskComposerState = {
 
 export function ProjectsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
-  const { entries } = useMoney()
-  const { milestones, toggleMilestone } = useStudy()
+  const money = useOptionalMoney()
+  const entries = useMemo(() => money?.entries ?? [], [money?.entries])
+  const study = useOptionalStudy()
+  const milestones = useMemo(() => study?.milestones ?? [], [study?.milestones])
+  const toggleMilestone = study?.toggleMilestone
   const { pathname } = useLocation()
-  const { notify } = useComposer()
+  const { notify } = useToast()
 
   const [projects, setProjects] = useState<Project[]>([])
   const [tasksByProject, setTasksByProject] = useState<Record<string, ProjectTask[]>>({})
@@ -198,15 +208,20 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
           ),
         }))
 
-        void projectsApi.tasks.update(updated).catch(() => {
-          setTasksByProject((current) => ({
-            ...current,
-            [previous.projectId]: (current[previous.projectId] ?? []).map((task) =>
-              task.id === taskId ? previous : task,
-            ),
-          }))
-          notify('Could not update task. Changes reverted.', 'error')
-        })
+      void projectsApi.tasks.update(updated).catch((error) => {
+        setTasksByProject((current) => ({
+          ...current,
+          [previous.projectId]: (current[previous.projectId] ?? []).map((task) =>
+            task.id === taskId ? previous : task,
+          ),
+        }))
+        notify(
+          isPermissionDeniedError(error)
+            ? 'You no longer have access to this project.'
+            : 'Could not update task. Changes reverted.',
+          'error',
+        )
+      })
 
         if (draft.status === 'done' && previous.status !== 'done') {
           promptForMilestone(updated.projectId, milestoneId, title)
@@ -287,14 +302,19 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         ),
       }))
 
-      void projectsApi.tasks.remove(previous.projectId, taskId).catch(() => {
+      void projectsApi.tasks.remove(previous.projectId, taskId).catch((error) => {
         setTasksByProject((current) => {
           const list = current[previous.projectId] ?? []
           return list.some((task) => task.id === taskId)
             ? current
             : { ...current, [previous.projectId]: [previous, ...list] }
         })
-        notify('Could not delete task. Changes reverted.', 'error')
+        notify(
+          isPermissionDeniedError(error)
+            ? 'Only managers or the task creator can delete this task.'
+            : 'Could not delete task. Changes reverted.',
+          'error',
+        )
       })
     },
     [tasks, notify],
@@ -411,12 +431,62 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         current.map((project) => (project.id === projectId ? updated : project)),
       )
 
-      void projectsApi.projects.update(updated).catch(() => {
+      void projectsApi.projects.update(updated).catch((error) => {
         setProjects((current) =>
           current.map((project) => (project.id === projectId ? previous : project)),
         )
-        notify('Could not update project. Changes reverted.', 'error')
+        notify(
+          isPermissionDeniedError(error)
+            ? 'Only project managers can edit this project.'
+            : 'Could not update project. Changes reverted.',
+          'error',
+        )
       })
+    },
+    [projects, notify],
+  )
+
+  const updateProjectTeam = useCallback<ProjectsContextValue['updateProjectTeam']>(
+    async (projectId, nextTeam: TeamMember[]) => {
+      const previous = projects.find((project) => project.id === projectId)
+      if (!previous) return false
+
+      const { team, managers, participants } = deriveRoleArrays(
+        nextTeam,
+        previous.ownerEmail,
+      )
+      const updated: Project = {
+        ...previous,
+        team,
+        managers,
+        participants,
+        updatedAt: new Date().toISOString(),
+      }
+
+      const previousParticipants = new Set(previous.participants)
+      const nonFullToApprove = participants.filter(
+        (email) => !previousParticipants.has(email) && !isFullUserEmail(email),
+      )
+
+      setProjects((current) =>
+        current.map((project) => (project.id === projectId ? updated : project)),
+      )
+
+      try {
+        await projectsApi.projects.updateTeam(updated, nonFullToApprove)
+        return true
+      } catch (error) {
+        setProjects((current) =>
+          current.map((project) => (project.id === projectId ? previous : project)),
+        )
+        notify(
+          isPermissionDeniedError(error)
+            ? 'You do not have permission to make that team change.'
+            : 'Could not update team. Changes reverted.',
+          'error',
+        )
+        return false
+      }
     },
     [projects, notify],
   )
@@ -526,6 +596,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       toggleSubtask,
       addProject,
       updateProject,
+      updateProjectTeam,
       archiveProject,
       restoreProject,
       deleteProject,
@@ -545,6 +616,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       toggleSubtask,
       addProject,
       updateProject,
+      updateProjectTeam,
       archiveProject,
       restoreProject,
       deleteProject,
@@ -572,7 +644,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
           confirmTone="accent"
           cancelLabel="Not yet"
           onConfirm={() => {
-            toggleMilestone(milestonePrompt.milestoneId)
+            toggleMilestone?.(milestonePrompt.milestoneId)
             setMilestonePrompt(null)
           }}
           onCancel={() => setMilestonePrompt(null)}

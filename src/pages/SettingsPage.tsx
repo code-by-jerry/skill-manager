@@ -7,9 +7,9 @@ import { Badge } from '../components/ui/badge'
 import { Card, CardHeader } from '../components/ui/card'
 import type { UserProfile, UserSettings } from '../data/types'
 import { useAuth } from '../store/auth-context'
-import { useComposer } from '../store/composer-context'
-import { useStudy } from '../store/study-context'
 import { useTheme } from '../store/theme-context'
+import { useOptionalStudy, useStudy } from '../store/study-context'
+import { useToast } from '../store/toast-context'
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
@@ -24,7 +24,7 @@ function SettingsContent({
   photoURL?: string | null
 }) {
   const { updateSettings } = useStudy()
-  const { notify } = useComposer()
+  const { notify } = useToast()
   const { theme } = useTheme()
 
   const [weeklyGoal, setWeeklyGoal] = useState(String(settings.weeklyGoalHours))
@@ -155,8 +155,9 @@ function SettingsContent({
 }
 
 export function SettingsPage() {
-  const { status, dashboard, reload } = useStudy()
-  const { user } = useAuth()
+  const { user, isFullUser } = useAuth()
+  const study = useOptionalStudy()
+  const { theme } = useTheme()
   const [online, setOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
   )
@@ -172,6 +173,95 @@ export function SettingsPage() {
       window.removeEventListener('offline', onOffline)
     }
   }, [])
+
+  if (!isFullUser) {
+    const displayName = user?.displayName?.trim() || user?.email || 'Invited member'
+
+    return (
+      <div className="animate-rise">
+        <header>
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+            Workspace
+          </p>
+          <h1 className="mt-2 text-[28px] font-semibold leading-[1.1] tracking-[-0.035em] sm:text-[32px]">
+            Settings
+          </h1>
+          <p className="mt-2 max-w-md text-[13px] leading-relaxed text-ink-soft">
+            Appearance, account details, and cloud sync for shared projects.
+          </p>
+        </header>
+
+        <div className="mt-7 grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader
+              title="Appearance"
+              description={
+                theme === 'dark'
+                  ? 'Dark mode is on. The choice is saved in this browser.'
+                  : 'Light mode is on. The choice is saved in this browser.'
+              }
+              action={<ThemeToggle />}
+            />
+            <p className="px-5 pb-5 pt-3 text-[12px] leading-relaxed text-muted">
+              The toggle in the sidebar changes the same setting — this is just a second door to it.
+            </p>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Profile"
+              description="Signed in as an invited project collaborator."
+            />
+            <div className="flex items-center gap-3 px-5 pb-5 pt-4">
+              <UserAvatar
+                name={displayName}
+                email={user?.email}
+                photoURL={user?.photoURL}
+                className="size-11 text-[13px]"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-[13.5px] font-medium text-ink">{displayName}</p>
+                <p className="truncate text-[11.5px] text-muted">{user?.email ?? ''}</p>
+                <Badge tone="neutral" className="mt-1.5">
+                  Projects access only
+                </Badge>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <Card className="mt-4">
+          <CardHeader
+            title="Cloud sync"
+            description="Shared projects sync with Cloud Firestore via your Google account."
+            action={
+              <Badge tone={online ? 'success' : 'warning'}>
+                {online ? 'Online' : 'Offline'}
+              </Badge>
+            }
+          />
+          <div className="flex items-center gap-2.5 px-5 pb-5 pt-3 text-[12px] text-ink-soft">
+            <Cloud className="size-3.5 shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
+            <span className="truncate">
+              Signed in as <span className="font-medium text-ink">{user?.email ?? 'Unknown'}</span>
+            </span>
+          </div>
+        </Card>
+
+        <div className="mt-4 flex items-start gap-2.5 rounded-card border border-line bg-surface px-4 py-3 text-[11.5px] leading-relaxed text-muted shadow-card">
+          <Target className="mt-px size-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+          <p>
+            You have access to Projects shared with your Google account. Study, Money, and full-account
+            data tools are available only to workspace owners.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  const status = study?.status ?? 'loading'
+  const dashboard = study?.dashboard ?? null
+  const reload = study?.reload ?? (() => {})
 
   if (!dashboard) {
     if (status === 'error') {

@@ -56,6 +56,10 @@ export interface MoneyContextValue {
 
 export const MoneyContext = createContext<MoneyContextValue | null>(null)
 
+export function useOptionalMoney() {
+  return useContext(MoneyContext)
+}
+
 export function useMoney() {
   const context = useContext(MoneyContext)
   if (!context) throw new Error('useMoney must be used inside MoneyProvider')

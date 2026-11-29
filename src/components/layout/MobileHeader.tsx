@@ -5,12 +5,16 @@ import { ThemeToggle } from './ThemeToggle'
 import { UserAvatar } from './UserAvatar'
 
 export function MobileHeader() {
-  const { user, signOut } = useAuth()
+  const { user, isFullUser, signOut } = useAuth()
   const firstName = user?.displayName?.trim().split(/\s+/)[0] || user?.email || ''
 
   return (
     <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line/80 bg-canvas/85 px-4 py-3 backdrop-blur-lg lg:hidden">
-      <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="Daily Jam — dashboard">
+      <Link
+        to={isFullUser ? '/' : '/projects'}
+        className="flex shrink-0 items-center gap-2"
+        aria-label={isFullUser ? 'Daily Jam — dashboard' : 'Daily Jam — projects'}
+      >
         <span className="grid size-8 place-items-center rounded-[10px] bg-accent text-[12px] font-semibold tracking-[-0.02em] text-white dark:text-[#15132e]">
           DJ
         </span>

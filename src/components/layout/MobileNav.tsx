@@ -1,10 +1,12 @@
 import { NavLink, useLocation } from 'react-router-dom'
 import { cn } from '../../lib/cn'
-import { moduleForPath } from '../../lib/modules'
+import { moduleForPath, modules } from '../../lib/modules'
+import { useAuth } from '../../store/auth-context'
 
 export function MobileNav() {
   const { pathname } = useLocation()
-  const active = moduleForPath(pathname)
+  const { isFullUser } = useAuth()
+  const active = isFullUser ? moduleForPath(pathname) : modules[2]
 
   return (
     <nav

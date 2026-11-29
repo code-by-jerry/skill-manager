@@ -7,30 +7,27 @@ import {
   signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth'
-import { auth } from '../lib/firebase'
+import { doc, getDoc } from 'firebase/firestore'
+import { isFullUserEmail } from '../lib/auth/allowlist'
+import { auth, db } from '../lib/firebase'
+import { normalizeEmail } from '../lib/projects/shared'
 import { AuthContext } from './auth-context'
 
-function parseAllowedEmails(raw: string | undefined): Set<string> {
-  if (!raw) return new Set()
-  return new Set(
-    raw
-      .split(',')
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean),
-  )
+const NOT_INVITED_MESSAGE = 'Your account has not been invited to any project.'
+
+async function resolveUserAccess(nextUser: User): Promise<'full' | 'invited' | 'denied'> {
+  const email = nextUser.email ? normalizeEmail(nextUser.email) : ''
+  if (!email) return 'denied'
+  if (isFullUserEmail(email)) return 'full'
+  if (!db) return 'denied'
+
+  try {
+    const snap = await getDoc(doc(db, 'approvedUsers', email))
+    return snap.exists() ? 'invited' : 'denied'
+  } catch {
+    return 'denied'
+  }
 }
-
-const allowedEmails = parseAllowedEmails(import.meta.env.VITE_ALLOWED_EMAILS)
-
-function isAllowedEmail(email: string | null | undefined): boolean {
-  if (!email) return false
-  return allowedEmails.has(email.trim().toLowerCase())
-}
-
-const NOT_ALLOWED_MESSAGE =
-  allowedEmails.size === 0
-    ? 'This account is not allowed — no addresses are configured in VITE_ALLOWED_EMAILS.'
-    : 'This account is not allowed. Sign in with an allow-listed Google account.'
 
 function mapAuthError(error: unknown): string {
   const code =
@@ -59,6 +56,7 @@ function mapAuthError(error: unknown): string {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
+  const [isFullUser, setIsFullUser] = useState(false)
   const [loading, setLoading] = useState(() => Boolean(auth))
   const [signingIn, setSigningIn] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
@@ -67,27 +65,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const firebaseAuth = auth
     if (!firebaseAuth) return
 
+    let active = true
+    let generation = 0
+
     const unsubscribe = onAuthStateChanged(firebaseAuth, (nextUser) => {
+      const currentGen = ++generation
+
       if (!nextUser) {
         setUser(null)
+        setIsFullUser(false)
         setLoading(false)
         return
       }
 
-      if (!isAllowedEmail(nextUser.email)) {
-        setUser(null)
-        setAuthError(NOT_ALLOWED_MESSAGE)
-        setLoading(false)
-        void firebaseSignOut(firebaseAuth)
-        return
-      }
+      void resolveUserAccess(nextUser).then((access) => {
+        if (!active || currentGen !== generation) return
 
-      setAuthError(null)
-      setUser(nextUser)
-      setLoading(false)
+        if (access === 'denied') {
+          setUser(null)
+          setIsFullUser(false)
+          setAuthError(NOT_INVITED_MESSAGE)
+          setLoading(false)
+          void firebaseSignOut(firebaseAuth)
+          return
+        }
+
+        setAuthError(null)
+        setUser(nextUser)
+        setIsFullUser(access === 'full')
+        setLoading(false)
+      })
     })
 
-    return unsubscribe
+    return () => {
+      active = false
+      unsubscribe()
+    }
   }, [])
 
   const signInWithGoogle = useCallback(async () => {
@@ -101,8 +114,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       provider.setCustomParameters({ prompt: 'select_account' })
       const credential = await signInWithPopup(auth, provider)
 
-      if (!isAllowedEmail(credential.user.email)) {
-        setAuthError(NOT_ALLOWED_MESSAGE)
+      const access = await resolveUserAccess(credential.user)
+      if (access === 'denied') {
+        setAuthError(NOT_INVITED_MESSAGE)
         await firebaseSignOut(auth)
       }
     } catch (error) {
@@ -121,13 +135,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       user,
+      isFullUser,
       loading,
       signingIn,
       authError,
       signInWithGoogle,
       signOut,
     }),
-    [user, loading, signingIn, authError, signInWithGoogle, signOut],
+    [user, isFullUser, loading, signingIn, authError, signInWithGoogle, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

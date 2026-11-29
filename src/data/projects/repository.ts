@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -14,6 +15,7 @@ import {
   type DocumentReference,
   type Unsubscribe,
 } from 'firebase/firestore'
+import { isFullUserEmail } from '../../lib/auth/allowlist'
 import { auth, db } from '../../lib/firebase'
 import { formatTaskCode, normalizeEmail } from '../../lib/projects/shared'
 import { stripUndefined } from '../clean'
@@ -75,6 +77,36 @@ function projectActivityDoc(projectId: string, activityId: string) {
 function projectTimeEntriesCollection(projectId: string) {
   const { firestore } = requireAuthContext()
   return collection(firestore, 'projects', projectId, 'timeEntries')
+}
+
+function approvedUserDoc(email: string) {
+  const { firestore } = requireAuthContext()
+  return doc(firestore, 'approvedUsers', normalizeEmail(email))
+}
+
+export function isPermissionDeniedError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return false
+  return String((error as { code?: unknown }).code) === 'permission-denied'
+}
+
+async function ensureApprovedUsers(emails: string[]): Promise<void> {
+  const { email: actorEmail } = requireAuthContext()
+  const targets = [...new Set(emails.map(normalizeEmail).filter((e) => e && !isFullUserEmail(e)))]
+  if (targets.length === 0) return
+
+  const nowIso = new Date().toISOString()
+  await Promise.all(
+    targets.map(async (targetEmail) => {
+      const ref = approvedUserDoc(targetEmail)
+      const existing = await getDoc(ref)
+      if (existing.exists()) return
+      await setDoc(ref, {
+        email: targetEmail,
+        invitedByEmail: actorEmail,
+        createdAt: nowIso,
+      })
+    }),
+  )
 }
 
 async function commitDeleteChildBatch(refs: DocumentReference[]) {
@@ -147,6 +179,16 @@ export const projectsApi = {
 
     async update(project: Project): Promise<void> {
       requireAuthContext()
+      await setDoc(sharedProjectDoc(project.id), stripUndefined(project))
+    },
+
+    /**
+     * Approves any newly added non-full invitees in `approvedUsers/{email}` first,
+     * then updates `team`, `managers`, and `participants` together on the project doc.
+     */
+    async updateTeam(project: Project, nonFullEmailsToApprove: string[]): Promise<void> {
+      requireAuthContext()
+      await ensureApprovedUsers(nonFullEmailsToApprove)
       await setDoc(sharedProjectDoc(project.id), stripUndefined(project))
     },
 

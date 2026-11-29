@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import { cn } from '../../lib/cn'
 import { moduleForPath, modules } from '../../lib/modules'
 import { useAuth } from '../../store/auth-context'
-import { useStudy } from '../../store/study-context'
+import { useOptionalStudy } from '../../store/study-context'
 import { Skeleton } from '../ui/skeleton'
 import { ThemeToggle } from './ThemeToggle'
 import { UserAvatar } from './UserAvatar'
@@ -17,12 +17,17 @@ const navLinkClass = (isActive: boolean) =>
   )
 
 export function Sidebar() {
-  const { dashboard, counts } = useStudy()
-  const { user, signOut } = useAuth()
+  const study = useOptionalStudy()
+  const { user, isFullUser, signOut } = useAuth()
   const { pathname } = useLocation()
-  const active = moduleForPath(pathname)
-  const profile = dashboard?.profile
-  const unread = { learning: counts.learning, bookmarks: counts.bookmarks, archived: counts.archived }
+  const detected = moduleForPath(pathname)
+  const active = isFullUser ? detected : modules[2]
+  const profile = study?.dashboard?.profile
+  const unread = {
+    learning: study?.counts.learning ?? 0,
+    bookmarks: study?.counts.bookmarks ?? 0,
+    archived: study?.counts.archived ?? 0,
+  }
   const displayName = user?.displayName || profile?.name || user?.email || 'Account'
   const secondaryLine = user?.email || profile?.role || ''
 
@@ -30,7 +35,7 @@ export function Sidebar() {
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-line bg-canvas lg:flex">
       <div className="px-5 pb-5 pt-6">
         <Link
-          to="/"
+          to={isFullUser ? '/' : '/projects'}
           className="inline-flex items-center gap-2.5 rounded-xl transition-opacity hover:opacity-90"
           aria-label="Daily Jam — home"
         >
@@ -43,27 +48,29 @@ export function Sidebar() {
           </span>
         </Link>
 
-        <nav aria-label="Workspaces" className="mt-5 grid grid-cols-3 gap-1 rounded-xl border border-line bg-soft/60 p-1">
-          {modules.map((module) => {
-            const isActive = module.id === active.id
+        {isFullUser ? (
+          <nav aria-label="Workspaces" className="mt-5 grid grid-cols-3 gap-1 rounded-xl border border-line bg-soft/60 p-1">
+            {modules.map((module) => {
+              const isActive = module.id === active.id
 
-            return (
-              <Link
-                key={module.id}
-                to={module.base}
-                aria-current={isActive ? 'page' : undefined}
-                className={cn(
-                  'flex h-8 items-center justify-center rounded-lg text-[11.5px] font-medium transition-all duration-200',
-                  isActive
-                    ? 'bg-surface text-ink shadow-card'
-                    : 'text-muted hover:text-ink',
-                )}
-              >
-                {module.label}
-              </Link>
-            )
-          })}
-        </nav>
+              return (
+                <Link
+                  key={module.id}
+                  to={module.base}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={cn(
+                    'flex h-8 items-center justify-center rounded-lg text-[11.5px] font-medium transition-all duration-200',
+                    isActive
+                      ? 'bg-surface text-ink shadow-card'
+                      : 'text-muted hover:text-ink',
+                  )}
+                >
+                  {module.label}
+                </Link>
+              )
+            })}
+          </nav>
+        ) : null}
       </div>
 
       <div className="flex-1 overflow-y-auto px-3">

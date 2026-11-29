@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest'
 import type { LegacyProject, LegacyProjectTask, Project } from '../../data/projects/types'
 import {
   buildProjectMigrationPlan,
+  canDeleteProjectTask,
   deriveRoleArrays,
   formatTaskCode,
   generateProjectKey,
+  getProjectViewerRole,
   isOwnedProject,
+  isProjectManager,
+  MAX_PROJECT_TEAM_SIZE,
   normalizeEmail,
+  validateTeamMemberCandidate,
 } from './shared'
 
 describe('normalizeEmail', () => {
@@ -182,3 +187,105 @@ describe('buildProjectMigrationPlan', () => {
     expect(plan[0].finalNextTaskNumber).toBe(3)
   })
 })
+
+describe('team role permissions & validation', () => {
+  const sampleProject: Pick<Project, 'ownerUid' | 'managers' | 'participants'> = {
+    ownerUid: 'uid-owner',
+    managers: ['owner@example.com', 'mgr@example.com'],
+    participants: ['owner@example.com', 'mgr@example.com', 'mem@example.com'],
+  }
+
+  it('resolves viewer roles and manager permissions cleanly', () => {
+    expect(getProjectViewerRole(sampleProject, 'owner@example.com', 'uid-owner')).toBe('owner')
+    expect(getProjectViewerRole(sampleProject, '  MGR@example.com ', 'uid-mgr')).toBe('manager')
+    expect(getProjectViewerRole(sampleProject, 'mem@example.com', 'uid-mem')).toBe('member')
+    expect(getProjectViewerRole(sampleProject, 'other@example.com', 'uid-other')).toBeNull()
+
+    expect(isProjectManager(sampleProject, 'mgr@example.com', 'uid-mgr')).toBe(true)
+    expect(isProjectManager(sampleProject, 'mem@example.com', 'uid-mem')).toBe(false)
+  })
+
+  it('restricts task deletion to managers or the task creator', () => {
+    expect(
+      canDeleteProjectTask(sampleProject, { createdByEmail: 'mem@example.com' }, 'mgr@example.com', 'uid-mgr'),
+    ).toBe(true)
+    expect(
+      canDeleteProjectTask(sampleProject, { createdByEmail: 'mem@example.com' }, 'MEM@example.com', 'uid-mem'),
+    ).toBe(true)
+    expect(
+      canDeleteProjectTask(sampleProject, { createdByEmail: 'owner@example.com' }, 'mem@example.com', 'uid-mem'),
+    ).toBe(false)
+  })
+
+  it('validates candidate emails, duplicates, team size limit, and manager eligibility', () => {
+    const existing = [
+      { email: 'owner@example.com', role: 'manager' as const, capacityHoursPerWeek: 40 },
+    ]
+
+    expect(
+      validateTeamMemberCandidate({
+        rawEmail: 'invalid-email',
+        existingTeam: existing,
+        requestedRole: 'member',
+        viewerIsOwner: true,
+        isTargetFullUser: false,
+      }),
+    ).toEqual({ ok: false, error: 'Enter a valid Gmail address.' })
+
+    expect(
+      validateTeamMemberCandidate({
+        rawEmail: '  OWNER@example.com ',
+        existingTeam: existing,
+        requestedRole: 'member',
+        viewerIsOwner: true,
+        isTargetFullUser: true,
+      }),
+    ).toEqual({ ok: false, error: 'That Google account is already on the team.' })
+
+    expect(
+      validateTeamMemberCandidate({
+        rawEmail: 'guest@gmail.com',
+        existingTeam: existing,
+        requestedRole: 'manager',
+        viewerIsOwner: true,
+        isTargetFullUser: false,
+      }),
+    ).toEqual({ ok: false, error: 'Only allow-listed workspace accounts can be Managers.' })
+
+    expect(
+      validateTeamMemberCandidate({
+        rawEmail: 'partner@gmail.com',
+        existingTeam: existing,
+        requestedRole: 'manager',
+        viewerIsOwner: false,
+        isTargetFullUser: true,
+      }),
+    ).toEqual({ ok: false, error: 'Only the project owner can add Managers.' })
+
+    expect(
+      validateTeamMemberCandidate({
+        rawEmail: '  Partner@Gmail.com ',
+        existingTeam: existing,
+        requestedRole: 'manager',
+        viewerIsOwner: true,
+        isTargetFullUser: true,
+      }),
+    ).toEqual({ ok: true, email: 'partner@gmail.com', role: 'manager' })
+
+    const fullTeam = Array.from({ length: MAX_PROJECT_TEAM_SIZE }, (_, idx) => ({
+      email: `user${idx}@example.com`,
+      role: 'member' as const,
+      capacityHoursPerWeek: 40,
+    }))
+    expect(
+      validateTeamMemberCandidate({
+        rawEmail: 'extra@example.com',
+        existingTeam: fullTeam,
+        requestedRole: 'member',
+        viewerIsOwner: true,
+        isTargetFullUser: false,
+      }).ok,
+    ).toBe(false)
+  })
+})
+
