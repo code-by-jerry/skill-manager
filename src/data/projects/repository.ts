@@ -7,6 +7,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   setDoc,
   where,
   writeBatch,
@@ -14,50 +15,90 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore'
 import { auth, db } from '../../lib/firebase'
+import { formatTaskCode, normalizeEmail } from '../../lib/projects/shared'
 import { stripUndefined } from '../clean'
-import type { Project, ProjectTask } from './types'
+import type { Project, ProjectTask, TaskActivity, TaskDraft } from './types'
 
-const COLLECTION_LIMIT = 500
-const BATCH_LIMIT = 500
+const PROJECT_LIST_LIMIT = 50
+const CHILD_LIST_LIMIT = 500
+/** Section 4 rule limit safety: keep child batch writes/deletes <= 20 per batch. */
+const CHILD_BATCH_LIMIT = 20
 
-function requireUserContext() {
+function requireAuthContext() {
   if (!db || !auth) {
     throw new Error('Firebase is not initialized.')
   }
-  const uid = auth.currentUser?.uid
-  if (!uid) {
+  const currentUser = auth.currentUser
+  const uid = currentUser?.uid
+  const rawEmail = currentUser?.email
+  if (!uid || !rawEmail) {
     throw new Error('You must be signed in to access Projects data.')
   }
-  return { firestore: db, uid }
+  return {
+    firestore: db,
+    uid,
+    email: normalizeEmail(rawEmail),
+    displayName: currentUser.displayName?.trim() || '',
+  }
 }
 
-function projectsCollection(uid: string) {
-  const { firestore } = requireUserContext()
-  return collection(firestore, 'users', uid, 'projects')
+function sharedProjectsCollection() {
+  const { firestore } = requireAuthContext()
+  return collection(firestore, 'projects')
 }
 
-function projectDoc(uid: string, projectId: string) {
-  const { firestore } = requireUserContext()
-  return doc(firestore, 'users', uid, 'projects', projectId)
+function sharedProjectDoc(projectId: string) {
+  const { firestore } = requireAuthContext()
+  return doc(firestore, 'projects', projectId)
 }
 
-function tasksCollection(uid: string) {
-  const { firestore } = requireUserContext()
-  return collection(firestore, 'users', uid, 'tasks')
+function projectTasksCollection(projectId: string) {
+  const { firestore } = requireAuthContext()
+  return collection(firestore, 'projects', projectId, 'tasks')
 }
 
-function taskDoc(uid: string, taskId: string) {
-  const { firestore } = requireUserContext()
-  return doc(firestore, 'users', uid, 'tasks', taskId)
+function projectTaskDoc(projectId: string, taskId: string) {
+  const { firestore } = requireAuthContext()
+  return doc(firestore, 'projects', projectId, 'tasks', taskId)
 }
 
-async function commitDeleteBatch(refs: DocumentReference[]) {
-  const { firestore } = requireUserContext()
+function projectActivityCollection(projectId: string) {
+  const { firestore } = requireAuthContext()
+  return collection(firestore, 'projects', projectId, 'activity')
+}
 
-  for (let index = 0; index < refs.length; index += BATCH_LIMIT) {
+function projectActivityDoc(projectId: string, activityId: string) {
+  const { firestore } = requireAuthContext()
+  return doc(firestore, 'projects', projectId, 'activity', activityId)
+}
+
+function projectTimeEntriesCollection(projectId: string) {
+  const { firestore } = requireAuthContext()
+  return collection(firestore, 'projects', projectId, 'timeEntries')
+}
+
+async function commitDeleteChildBatch(refs: DocumentReference[]) {
+  const { firestore } = requireAuthContext()
+  for (let index = 0; index < refs.length; index += CHILD_BATCH_LIMIT) {
     const batch = writeBatch(firestore)
-    refs.slice(index, index + BATCH_LIMIT).forEach((ref) => batch.delete(ref))
+    refs.slice(index, index + CHILD_BATCH_LIMIT).forEach((ref) => batch.delete(ref))
     await batch.commit()
+  }
+}
+
+function normalizeTaskDoc(projectId: string, id: string, raw: Record<string, unknown>): ProjectTask {
+  const data = raw as Partial<ProjectTask>
+  return {
+    ...(data as Omit<ProjectTask, 'id'>),
+    id,
+    projectId: data.projectId ?? projectId,
+    code: typeof data.code === 'string' ? data.code : '',
+    number: typeof data.number === 'number' ? data.number : 1,
+    tags: Array.isArray(data.tags) ? data.tags : [],
+    subtasks: Array.isArray(data.subtasks) ? data.subtasks : [],
+    assigneeEmail: typeof data.assigneeEmail === 'string' ? normalizeEmail(data.assigneeEmail) : null,
+    createdByEmail: typeof data.createdByEmail === 'string' ? normalizeEmail(data.createdByEmail) : '',
+    updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : (data.createdAt ?? ''),
   }
 }
 
@@ -67,20 +108,30 @@ export const projectsApi = {
       onChange: (projects: Project[]) => void,
       onError: (error: Error) => void,
     ): Unsubscribe {
-      const { uid } = requireUserContext()
+      const { email } = requireAuthContext()
       const projectsQuery = query(
-        projectsCollection(uid),
-        orderBy('createdAt', 'asc'),
-        limit(COLLECTION_LIMIT),
+        sharedProjectsCollection(),
+        where('participants', 'array-contains', email),
+        limit(PROJECT_LIST_LIMIT),
       )
 
       return onSnapshot(
         projectsQuery,
         (snapshot) => {
-          const list = snapshot.docs.map((item) => ({
-            ...(item.data() as Omit<Project, 'id'>),
-            id: item.id,
-          }))
+          const list = snapshot.docs
+            .map((item) => {
+              const raw = item.data() as Partial<Project>
+              return {
+                ...(raw as Omit<Project, 'id'>),
+                id: item.id,
+                key: typeof raw.key === 'string' ? raw.key : 'PRJ',
+                nextTaskNumber: typeof raw.nextTaskNumber === 'number' ? raw.nextTaskNumber : 1,
+                team: Array.isArray(raw.team) ? raw.team : [],
+                managers: Array.isArray(raw.managers) ? raw.managers : [],
+                participants: Array.isArray(raw.participants) ? raw.participants : [],
+              }
+            })
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
           onChange(list)
         },
         (error) => {
@@ -90,49 +141,56 @@ export const projectsApi = {
     },
 
     async add(project: Project): Promise<void> {
-      const { uid } = requireUserContext()
-      await setDoc(projectDoc(uid, project.id), stripUndefined(project))
+      requireAuthContext()
+      await setDoc(sharedProjectDoc(project.id), stripUndefined(project))
     },
 
     async update(project: Project): Promise<void> {
-      const { uid } = requireUserContext()
-      await setDoc(projectDoc(uid, project.id), stripUndefined(project))
+      requireAuthContext()
+      await setDoc(sharedProjectDoc(project.id), stripUndefined(project))
     },
 
-    /** Deletes the project and all of its tasks using batched writes. */
+    /**
+     * Deletes child subcollections (`tasks`, `activity`, `timeEntries`) first in
+     * bounded batches, then deletes the parent `projects/{id}` document last.
+     */
     async remove(projectId: string): Promise<void> {
-      const { uid } = requireUserContext()
-      const linkedTasks = await getDocs(
-        query(tasksCollection(uid), where('projectId', '==', projectId)),
-      )
-      const refs: DocumentReference[] = [
-        projectDoc(uid, projectId),
-        ...linkedTasks.docs.map((item) => item.ref),
+      requireAuthContext()
+      const [tasksSnap, activitySnap, timeSnap] = await Promise.all([
+        getDocs(projectTasksCollection(projectId)),
+        getDocs(projectActivityCollection(projectId)),
+        getDocs(projectTimeEntriesCollection(projectId)),
+      ])
+
+      const childRefs: DocumentReference[] = [
+        ...tasksSnap.docs.map((item) => item.ref),
+        ...activitySnap.docs.map((item) => item.ref),
+        ...timeSnap.docs.map((item) => item.ref),
       ]
-      await commitDeleteBatch(refs)
+      await commitDeleteChildBatch(childRefs)
+      await deleteDoc(sharedProjectDoc(projectId))
     },
   },
 
   tasks: {
-    subscribe(
+    subscribeForProject(
+      projectId: string,
       onChange: (tasks: ProjectTask[]) => void,
       onError: (error: Error) => void,
     ): Unsubscribe {
-      const { uid } = requireUserContext()
+      requireAuthContext()
       const tasksQuery = query(
-        tasksCollection(uid),
+        projectTasksCollection(projectId),
         orderBy('createdAt', 'desc'),
-        limit(COLLECTION_LIMIT),
+        limit(CHILD_LIST_LIMIT),
       )
 
       return onSnapshot(
         tasksQuery,
         (snapshot) => {
-          const list = snapshot.docs.map((item) => ({
-            ...(item.data() as Omit<ProjectTask, 'id'>),
-            id: item.id,
-            subtasks: Array.isArray(item.data().subtasks) ? item.data().subtasks : [],
-          }))
+          const list = snapshot.docs.map((item) =>
+            normalizeTaskDoc(projectId, item.id, item.data() as Record<string, unknown>),
+          )
           onChange(list)
         },
         (error) => {
@@ -141,19 +199,99 @@ export const projectsApi = {
       )
     },
 
-    async add(task: ProjectTask): Promise<void> {
-      const { uid } = requireUserContext()
-      await setDoc(taskDoc(uid, task.id), stripUndefined(task))
+    /**
+     * Creates a task inside a Firestore transaction: reads `projects/{projectId}.nextTaskNumber`,
+     * writes the task + `"created"` activity entry, and increments `nextTaskNumber` atomically.
+     */
+    async create(draft: TaskDraft, explicitTaskId?: string): Promise<ProjectTask> {
+      const { firestore, email, displayName } = requireAuthContext()
+      const title = draft.title.trim()
+      if (!title) {
+        throw new Error('Task title is required.')
+      }
+
+      const projectRef = sharedProjectDoc(draft.projectId)
+      const taskId =
+        explicitTaskId ?? `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+      const activityId = `act-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+      const taskRef = projectTaskDoc(draft.projectId, taskId)
+      const activityRef = projectActivityDoc(draft.projectId, activityId)
+
+      return runTransaction(firestore, async (transaction) => {
+        const projectSnap = await transaction.get(projectRef)
+        if (!projectSnap.exists()) {
+          throw new Error('Project not found.')
+        }
+
+        const projectData = projectSnap.data() as Partial<Project>
+        const number =
+          typeof projectData.nextTaskNumber === 'number' && projectData.nextTaskNumber >= 1
+            ? Math.round(projectData.nextTaskNumber)
+            : 1
+        const key = typeof projectData.key === 'string' && projectData.key ? projectData.key : 'PRJ'
+        const code = formatTaskCode(key, number)
+        const nowIso = new Date().toISOString()
+
+        const createdTask: ProjectTask = {
+          id: taskId,
+          projectId: draft.projectId,
+          code,
+          number,
+          title,
+          notes: draft.notes.trim() || undefined,
+          status: draft.status,
+          priority: draft.priority,
+          dueDate: draft.dueDate,
+          estimateMinutes: draft.estimateMinutes,
+          tags: Array.isArray(draft.tags) ? draft.tags : [],
+          subtasks: Array.isArray(draft.subtasks) ? draft.subtasks : [],
+          assigneeEmail: draft.assigneeEmail ? normalizeEmail(draft.assigneeEmail) : null,
+          createdByEmail: email,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          completedAt: draft.status === 'done' ? nowIso : null,
+          milestoneId: draft.milestoneId.trim() || undefined,
+        }
+
+        const activity: TaskActivity = {
+          id: activityId,
+          projectId: draft.projectId,
+          taskId,
+          type: 'created',
+          actorEmail: email,
+          actorName: displayName || email,
+          summary: `Created ${code}: ${title}`,
+          mentions: [],
+          createdAt: nowIso,
+        }
+
+        transaction.set(taskRef, stripUndefined(createdTask))
+        transaction.set(activityRef, stripUndefined(activity))
+        transaction.update(projectRef, {
+          nextTaskNumber: number + 1,
+          updatedAt: nowIso,
+        })
+
+        return createdTask
+      })
     },
 
     async update(task: ProjectTask): Promise<void> {
-      const { uid } = requireUserContext()
-      await setDoc(taskDoc(uid, task.id), stripUndefined(task))
+      requireAuthContext()
+      await setDoc(
+        projectTaskDoc(task.projectId, task.id),
+        stripUndefined({
+          ...task,
+          tags: Array.isArray(task.tags) ? task.tags : [],
+          subtasks: Array.isArray(task.subtasks) ? task.subtasks : [],
+          assigneeEmail: task.assigneeEmail ? normalizeEmail(task.assigneeEmail) : null,
+        }),
+      )
     },
 
-    async remove(taskId: string): Promise<void> {
-      const { uid } = requireUserContext()
-      await deleteDoc(taskDoc(uid, taskId))
+    async remove(projectId: string, taskId: string): Promise<void> {
+      requireAuthContext()
+      await deleteDoc(projectTaskDoc(projectId, taskId))
     },
   },
 }

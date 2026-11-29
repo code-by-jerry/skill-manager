@@ -1,4 +1,4 @@
-import { Database, Download, HardDriveUpload, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { Database, Download, FolderSync, HardDriveUpload, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import {
   clearAllUserDataFromCloud,
@@ -13,6 +13,12 @@ import {
   type BrowserImportPreview,
   type JsonBackupPayload,
 } from '../../data/backup'
+import {
+  deleteLegacyProjectsCopies,
+  inspectLegacyProjectsMigration,
+  migrateLegacyProjectsToShared,
+  type ProjectMigrationPreview,
+} from '../../data/projects/migration'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useComposer } from '../../store/composer-context'
 import { Badge } from '../ui/badge'
@@ -26,6 +32,7 @@ type ActiveDialog =
   | { type: 'remove-demo' }
   | { type: 'import-json'; payload: JsonBackupPayload; summary: string }
   | { type: 'clear-all' }
+  | { type: 'delete-legacy-projects'; counts: { projects: number; tasks: number } }
 
 function ClearAllDialog({
   busy,
@@ -72,8 +79,9 @@ function ClearAllDialog({
               Clear all cloud data?
             </h2>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-soft">
-              This permanently deletes all your Study, Money and Projects records in Firestore. Your
-              browser localStorage is not touched.
+              This permanently deletes all your private Study and Money records, plus any shared
+              Projects you own (removing any team&apos;s access to them). Your browser localStorage
+              is not touched.
             </p>
           </div>
           <button
@@ -292,6 +300,7 @@ export function DataToolsSection() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [dialog, setDialog] = useState<ActiveDialog>(null)
   const [browserPreview, setBrowserPreview] = useState<BrowserImportPreview | null>(null)
+  const [projectsMigration, setProjectsMigration] = useState<ProjectMigrationPreview | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const runTask = async (fn: () => Promise<void>) => {
@@ -388,6 +397,40 @@ export function DataToolsSection() {
       const count = await clearAllUserDataFromCloud((done, total) => setProgress({ done, total }))
       setDialog(null)
       notify(count > 0 ? `Cleared ${count} cloud records.` : 'Your cloud account is already empty.')
+    })
+  }
+
+  const handleInspectProjectsMigration = () => {
+    void runTask(async () => {
+      const preview = await inspectLegacyProjectsMigration()
+      setProjectsMigration(preview)
+    })
+  }
+
+  const handleRunProjectsMigration = () => {
+    void runTask(async () => {
+      const result = await migrateLegacyProjectsToShared((done, total) =>
+        setProgress({ done, total }),
+      )
+      const updatedPreview = await inspectLegacyProjectsMigration()
+      setProjectsMigration(updatedPreview)
+      notify(
+        result.projectsCreated > 0 || result.tasksCreated > 0
+          ? `Moved ${result.projectsCreated} projects and ${result.tasksCreated} tasks to shared Projects.`
+          : 'All projects are already present in shared Projects.',
+      )
+    })
+  }
+
+  const handleConfirmDeleteLegacyProjects = () => {
+    setDialog(null)
+    void runTask(async () => {
+      const deleted = await deleteLegacyProjectsCopies((done, total) =>
+        setProgress({ done, total }),
+      )
+      const updatedPreview = await inspectLegacyProjectsMigration()
+      setProjectsMigration(updatedPreview)
+      notify(`Deleted ${deleted} old project and task copies.`)
     })
   }
 
@@ -499,7 +542,95 @@ export function DataToolsSection() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-danger/20 bg-danger-soft/30 p-3.5">
+          <div className="rounded-xl border border-line bg-canvas/40 p-3.5 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[12.5px] font-medium text-ink">
+                <FolderSync className="size-3.5 text-muted" strokeWidth={1.9} aria-hidden="true" />
+                Move my projects to shared projects
+              </div>
+              {projectsMigration ? (
+                <Badge tone={projectsMigration.verifiedMatches ? 'success' : 'neutral'}>
+                  {projectsMigration.legacyProjectCount === 0
+                    ? 'No old copies'
+                    : projectsMigration.verifiedMatches
+                      ? 'Verified match'
+                      : `${projectsMigration.pendingProjectsCount} pending`}
+                </Badge>
+              ) : null}
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Copy older personal projects from <code className="rounded bg-soft px-1 py-px">users/{'{uid}'}</code> into the shared top-level <code className="rounded bg-soft px-1 py-px">projects</code> collection with sequential task codes. Old documents stay untouched until you confirm cleanup.
+            </p>
+
+            {projectsMigration ? (
+              <div className="mt-3 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[11.5px] text-ink-soft">
+                <p>
+                  Old copies: <strong className="text-ink">{projectsMigration.legacyProjectCount}</strong> projects ·{' '}
+                  <strong className="text-ink">{projectsMigration.legacyTaskCount}</strong> tasks
+                </p>
+                <p className="mt-0.5">
+                  Shared projects owned by you: <strong className="text-ink">{projectsMigration.sharedOwnedProjectCount}</strong> projects ·{' '}
+                  <strong className="text-ink">{projectsMigration.sharedOwnedTaskCount}</strong> tasks
+                </p>
+                {projectsMigration.legacyProjectCount > 0 && !projectsMigration.verifiedMatches ? (
+                  <p className="mt-1 text-[11px] text-warning">
+                    {projectsMigration.pendingProjectsCount} projects and {projectsMigration.pendingTasksCount} tasks still need copying before old copies can be deleted.
+                  </p>
+                ) : null}
+                {projectsMigration.verifiedMatches ? (
+                  <p className="mt-1 text-[11px] text-success">
+                    Verified: every old project and task ID exists in shared Projects.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleInspectProjectsMigration}
+                className="inline-flex h-8 items-center rounded-lg border border-line bg-surface px-3 text-[11.5px] font-medium text-ink transition-colors hover:bg-soft disabled:opacity-40"
+              >
+                {projectsMigration ? 'Re-check counts' : 'Move my projects to shared projects'}
+              </button>
+              {projectsMigration &&
+              (projectsMigration.pendingProjectsCount > 0 ||
+                projectsMigration.pendingTasksCount > 0) ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleRunProjectsMigration}
+                  className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-[11.5px] font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-40 dark:text-canvas"
+                >
+                  Start move ({projectsMigration.pendingProjectsCount} projects, {projectsMigration.pendingTasksCount} tasks)
+                </button>
+              ) : null}
+              {projectsMigration &&
+              projectsMigration.migrationDone &&
+              projectsMigration.verifiedMatches &&
+              projectsMigration.legacyProjectCount + projectsMigration.legacyTaskCount > 0 ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    setDialog({
+                      type: 'delete-legacy-projects',
+                      counts: {
+                        projects: projectsMigration.legacyProjectCount,
+                        tasks: projectsMigration.legacyTaskCount,
+                      },
+                    })
+                  }
+                  className="inline-flex h-8 items-center rounded-lg border border-danger/30 px-3 text-[11.5px] font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-40"
+                >
+                  Delete old copies
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-danger/20 bg-danger-soft/30 p-3.5 sm:col-span-2">
             <div className="flex items-center gap-2 text-[12.5px] font-medium text-danger">
               <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
               Danger zone
@@ -565,6 +696,18 @@ export function DataToolsSection() {
         <ClearAllDialog
           busy={busy}
           onConfirm={handleConfirmClearAll}
+          onCancel={() => setDialog(null)}
+        />
+      ) : null}
+
+      {dialog?.type === 'delete-legacy-projects' ? (
+        <ConfirmDialog
+          title="Delete old project copies?"
+          description={`Verified that all ${dialog.counts.projects} projects and ${dialog.counts.tasks} tasks are safely copied to shared Projects. This permanently removes only the old copies under users/{uid}.`}
+          confirmLabel="Delete old copies"
+          confirmTone="danger"
+          cancelLabel="Keep both"
+          onConfirm={handleConfirmDeleteLegacyProjects}
           onCancel={() => setDialog(null)}
         />
       ) : null}

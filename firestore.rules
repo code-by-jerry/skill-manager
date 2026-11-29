@@ -1,16 +1,160 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Replace the placeholder emails below with the 1-2 Google accounts
-    // listed in VITE_ALLOWED_EMAILS before pasting into Firebase Console.
-    function allowedEmail() {
+    function signedIn() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email in ['you@example.com', 'partner@example.com'];
+        && request.auth.token.email is string;
     }
 
+    function me() {
+      return request.auth.token.email.lower();
+    }
+
+    // Populated from VITE_ALLOWED_EMAILS by `npm run rules:render` into firestore.rules.publish.
+    function fullUsers() {
+      return ['you@example.com', 'partner@example.com'];
+    }
+
+    function isFullUser() {
+      return signedIn() && me() in fullUsers();
+    }
+
+    function isApproved() {
+      return isFullUser()
+        || (signedIn() && exists(/databases/$(database)/documents/approvedUsers/$(me())));
+    }
+
+    // Private Money, Study, legacy backups, and meta documents (full users only).
     match /users/{uid}/{document=**} {
-      allow read, write: if allowedEmail() && request.auth.uid == uid;
+      allow read, write: if isFullUser() && request.auth.uid == uid;
+    }
+
+    // Private per-user UI state for both full users and invited project members (timer, inbox, planner).
+    match /users/{uid}/state/{docId} {
+      allow read, write: if isApproved() && request.auth.uid == uid;
+    }
+
+    match /approvedUsers/{emailId} {
+      allow read: if signedIn() && (me() == emailId || isFullUser());
+      allow create, update, delete: if isFullUser();
+    }
+
+    match /projects/{projectId} {
+      allow read: if signedIn() && me() in resource.data.participants;
+
+      // A new project always starts with the owner only.
+      allow create: if isFullUser()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerEmail == me()
+        && request.resource.data.managers == [me()]
+        && request.resource.data.participants == [me()]
+        && request.resource.data.nextTaskNumber == 1
+        && request.resource.data.key is string
+        && request.resource.data.key.size() >= 2
+        && request.resource.data.key.size() <= 5
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 120;
+
+      allow update: if signedIn() && (
+        // Managers: full edits within structural invariants; only the owner can change managers.
+        (
+          me() in resource.data.managers
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.ownerEmail == resource.data.ownerEmail
+          && resource.data.ownerEmail in request.resource.data.managers
+          && request.resource.data.participants.hasAll(request.resource.data.managers)
+          && request.resource.data.participants.size() <= 25
+          && request.resource.data.managers.toSet().difference(fullUsers().toSet()).size() == 0
+          && (
+            request.resource.data.managers.toSet() == resource.data.managers.toSet()
+            || request.auth.uid == resource.data.ownerUid
+          )
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 120
+        )
+        ||
+        // Members: may only bump nextTaskNumber by exactly 1 inside a task-creation transaction.
+        (
+          me() in resource.data.participants
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nextTaskNumber', 'updatedAt'])
+          && request.resource.data.nextTaskNumber is int
+          && request.resource.data.nextTaskNumber == resource.data.nextTaskNumber + 1
+        )
+      );
+
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+
+      function project() {
+        return get(/databases/$(database)/documents/projects/$(projectId)).data;
+      }
+
+      function isParticipant() {
+        return signedIn() && me() in project().participants;
+      }
+
+      function isManager() {
+        return signedIn() && me() in project().managers;
+      }
+
+      function validTask(t) {
+        return t.title is string
+          && t.title.size() > 0
+          && t.title.size() <= 200
+          && t.status in ['todo', 'doing', 'blocked', 'done']
+          && t.priority in ['low', 'medium', 'high']
+          && t.tags is list
+          && t.tags.size() <= 20
+          && t.subtasks is list
+          && t.subtasks.size() <= 100
+          && (t.assigneeEmail == null || t.assigneeEmail in project().participants);
+      }
+
+      match /tasks/{taskId} {
+        allow read: if isParticipant();
+        allow create: if isParticipant()
+          && validTask(request.resource.data)
+          && request.resource.data.createdByEmail == me()
+          && request.resource.data.number is int
+          && (isManager() || request.resource.data.number == project().nextTaskNumber);
+        allow update: if isParticipant()
+          && validTask(request.resource.data)
+          && request.resource.data.code == resource.data.code
+          && request.resource.data.number == resource.data.number
+          && request.resource.data.createdByEmail == resource.data.createdByEmail;
+        allow delete: if isManager()
+          || (isParticipant() && resource.data.createdByEmail == me());
+      }
+
+      match /activity/{activityId} {
+        allow read: if isParticipant();
+        allow create: if isParticipant()
+          && request.resource.data.actorEmail == me()
+          && request.resource.data.summary is string
+          && request.resource.data.summary.size() <= 500;
+        allow update: if false;
+        allow delete: if isManager()
+          || (isParticipant() && resource.data.actorEmail == me());
+      }
+
+      match /timeEntries/{entryId} {
+        allow read: if isManager()
+          || (isParticipant() && resource.data.userEmail == me());
+        allow create: if isParticipant()
+          && request.resource.data.userEmail == me()
+          && request.resource.data.minutes is int
+          && request.resource.data.minutes > 0
+          && request.resource.data.minutes <= 1440;
+        allow update: if (isManager() || (isParticipant() && resource.data.userEmail == me()))
+          && request.resource.data.userEmail == resource.data.userEmail
+          && request.resource.data.minutes is int
+          && request.resource.data.minutes > 0
+          && request.resource.data.minutes <= 1440;
+        allow delete: if isManager()
+          || (isParticipant() && resource.data.userEmail == me());
+      }
     }
 
     match /{document=**} {

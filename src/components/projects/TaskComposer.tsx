@@ -10,7 +10,9 @@ import type {
 } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
 import { taskColumns, taskPriorityMeta, taskStatusMeta } from '../../lib/projects/meta'
+import { isOwnedProject } from '../../lib/projects/shared'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { useAuth } from '../../store/auth-context'
 import { useComposer } from '../../store/composer-context'
 import { useProjects } from '../../store/projects-context'
 import { useStudy } from '../../store/study-context'
@@ -66,6 +68,7 @@ function buildInitialDraft(
 }
 
 function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
+  const { user } = useAuth()
   const { composer, projects, closeComposer, saveTask, deleteTask } = useProjects()
   const { dashboard, milestones } = useStudy()
   const { notify } = useComposer()
@@ -94,6 +97,7 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
     ),
   )
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   const [subtaskTitle, setSubtaskTitle] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const titleRef = useRef<HTMLInputElement>(null)
@@ -122,8 +126,12 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
     setSubtaskTitle('')
   }
 
-  const handleSubmit = (event: FormEvent) => {
+  const selectedProject = projects.find((project) => project.id === draft.projectId)
+  const canLinkMilestone = isOwnedProject(selectedProject, user?.uid)
+
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    if (saving) return
 
     if (!draft.title.trim()) {
       setError('A task needs a name — three words is plenty.')
@@ -135,7 +143,14 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
       return
     }
 
-    saveTask(draft, editing?.id)
+    setSaving(true)
+    const ok = await saveTask(
+      canLinkMilestone ? draft : { ...draft, milestoneId: '' },
+      editing?.id,
+    )
+    setSaving(false)
+    if (!ok) return
+
     notify(editing ? 'Task updated.' : `Added to ${taskStatusMeta[draft.status].label.toLowerCase()}.`)
     closeComposer()
   }
@@ -274,28 +289,30 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                 </div>
               </div>
 
-              <div className="mt-3.5">
-                <Field label="Learning milestone (optional)" htmlFor="task-milestone">
-                  <select
-                    id="task-milestone"
-                    value={draft.milestoneId}
-                    onChange={(event) => patch({ milestoneId: event.target.value })}
-                    className={fieldClass}
-                  >
-                    <option value="">No milestone</option>
-                    {milestones.map((milestone) => (
-                      <option key={milestone.id} value={milestone.id}>
-                        {skillNames.get(milestone.skillId) ?? 'Study'} — {milestone.title}
-                        {milestone.done ? ' (done)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
-                  Linking a milestone puts a Learning badge on the task and offers to tick it when
-                  the task is done.
-                </p>
-              </div>
+              {canLinkMilestone ? (
+                <div className="mt-3.5">
+                  <Field label="Learning milestone (optional)" htmlFor="task-milestone">
+                    <select
+                      id="task-milestone"
+                      value={draft.milestoneId}
+                      onChange={(event) => patch({ milestoneId: event.target.value })}
+                      className={fieldClass}
+                    >
+                      <option value="">No milestone</option>
+                      {milestones.map((milestone) => (
+                        <option key={milestone.id} value={milestone.id}>
+                          {skillNames.get(milestone.skillId) ?? 'Study'} — {milestone.title}
+                          {milestone.done ? ' (done)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
+                    Linking a milestone puts a Learning badge on the task and offers to tick it when
+                    the task is done.
+                  </p>
+                </div>
+              ) : null}
 
               <div className="mt-3.5">
                 <div className="flex items-center justify-between gap-2">
@@ -412,10 +429,10 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={!draft.title.trim()}
+                  disabled={!draft.title.trim() || saving}
                   className="ml-auto h-9 rounded-xl bg-accent px-4 text-[12.5px] font-semibold text-white transition-all duration-200 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40 dark:text-canvas"
                 >
-                  {editing ? 'Save changes' : 'Add task'}
+                  {saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}
                 </button>
               </div>
               <p className="mt-2 text-[10.5px] text-muted">

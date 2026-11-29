@@ -2,6 +2,15 @@ export type ProjectStatus = 'active' | 'paused' | 'done'
 
 export type ProjectColor = 'accent' | 'info' | 'success' | 'warning'
 
+export type TeamRole = 'manager' | 'member'
+
+export interface TeamMember {
+  email: string
+  role: TeamRole
+  name?: string
+  capacityHoursPerWeek: number
+}
+
 export interface Project {
   id: string
   name: string
@@ -10,7 +19,15 @@ export interface Project {
   color: ProjectColor
   dueDate: string | null
   archived?: boolean
+  key: string
+  nextTaskNumber: number
+  ownerUid: string
+  ownerEmail: string
+  team: TeamMember[]
+  managers: string[]
+  participants: string[]
   createdAt: string
+  updatedAt: string
 }
 
 export type TaskStatus = 'todo' | 'doing' | 'blocked' | 'done'
@@ -26,16 +43,62 @@ export interface Subtask {
 export interface ProjectTask {
   id: string
   projectId: string
+  code: string
+  number: number
   title: string
   notes?: string
   status: TaskStatus
   priority: TaskPriority
   dueDate: string | null
-  createdAt: string
-  completedAt: string | null
+  estimateMinutes?: number
+  tags: string[]
   subtasks: Subtask[]
-  /** Optional link to a Study milestone this task is practice for. */
+  assigneeEmail: string | null
+  createdByEmail: string
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+  /** Optional link to a Study milestone (owner-only private link). */
   milestoneId?: string
+}
+
+export type TaskActivityType =
+  | 'created'
+  | 'status'
+  | 'assignee'
+  | 'due'
+  | 'priority'
+  | 'estimate'
+  | 'edited'
+  | 'comment'
+  | 'time'
+  | 'team'
+  | 'archived'
+
+export interface TaskActivity {
+  id: string
+  projectId: string
+  taskId: string | null
+  type: TaskActivityType
+  actorEmail: string
+  actorName: string
+  summary: string
+  data?: { from?: string; to?: string }
+  mentions: string[]
+  createdAt: string
+}
+
+export interface ProjectTimeEntry {
+  id: string
+  projectId: string
+  taskId: string
+  taskCode: string
+  userEmail: string
+  date: string
+  minutes: number
+  note?: string
+  source: 'timer' | 'manual'
+  createdAt: string
 }
 
 export interface TaskDraft {
@@ -45,6 +108,9 @@ export interface TaskDraft {
   status: TaskStatus
   priority: TaskPriority
   dueDate: string | null
+  estimateMinutes?: number
+  tags?: string[]
+  assigneeEmail?: string | null
   subtasks: Subtask[]
   /** Empty string means "no milestone". */
   milestoneId: string
@@ -56,9 +122,47 @@ export interface ProjectDraft {
   color?: ProjectColor
   status?: ProjectStatus
   dueDate: string | null
+  key?: string
 }
 
+/** Supports older flat exports / legacy `users/{uid}/projects` migration shapes. */
+export type LegacyProject = Omit<
+  Project,
+  | 'key'
+  | 'nextTaskNumber'
+  | 'ownerUid'
+  | 'ownerEmail'
+  | 'team'
+  | 'managers'
+  | 'participants'
+  | 'updatedAt'
+> &
+  Partial<
+    Pick<
+      Project,
+      | 'key'
+      | 'nextTaskNumber'
+      | 'ownerUid'
+      | 'ownerEmail'
+      | 'team'
+      | 'managers'
+      | 'participants'
+      | 'updatedAt'
+    >
+  >
+
+export type LegacyProjectTask = Omit<
+  ProjectTask,
+  'code' | 'number' | 'tags' | 'assigneeEmail' | 'createdByEmail' | 'updatedAt'
+> &
+  Partial<
+    Pick<
+      ProjectTask,
+      'code' | 'number' | 'tags' | 'assigneeEmail' | 'createdByEmail' | 'updatedAt'
+    >
+  >
+
 export interface ProjectData {
-  projects: Project[]
-  tasks: ProjectTask[]
+  projects: LegacyProject[]
+  tasks: LegacyProjectTask[]
 }

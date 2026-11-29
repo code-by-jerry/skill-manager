@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "test": "vitest run",
     "test:watch": "vitest",
+    "rules:render": "node scripts/render-rules.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -10,6 +10,8 @@ import { exportMoneyCsv } from '../../lib/money/export'
 import { groupByDate } from '../../lib/money/aggregate'
 import { formatMoney } from '../../lib/money/format'
 import { entryLabel, methodMeta, methods } from '../../lib/money/meta'
+import { isOwnedProject } from '../../lib/projects/shared'
+import { useAuth } from '../../store/auth-context'
 import { useComposer } from '../../store/composer-context'
 import { useMoney } from '../../store/money-context'
 import { useProjects } from '../../store/projects-context'
@@ -43,6 +45,7 @@ function rangeFor(period: Period): { from: string; to: string } | null {
 }
 
 export function MoneyTransactionsPage() {
+  const { user } = useAuth()
   const { status, entries, reload, openComposer, deleteEntry } = useMoney()
   const { projects } = useProjects()
   const { notify } = useComposer()
@@ -171,7 +174,9 @@ export function MoneyTransactionsPage() {
             onChange={setProject}
             options={[
               { value: 'all', label: 'All projects' },
-              ...projects.map((item) => ({ value: item.id, label: item.name })),
+              ...projects
+                .filter((item) => isOwnedProject(item, user?.uid))
+                .map((item) => ({ value: item.id, label: item.name })),
             ]}
           />
 

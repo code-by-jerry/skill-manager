@@ -4,6 +4,12 @@ import { TaskComposer } from '../components/projects/TaskComposer'
 import { ConfirmDialog } from '../components/ui/confirm-dialog'
 import { projectsApi } from '../data/projects/repository'
 import type { Project, ProjectDraft, ProjectTask, TaskStatus } from '../data/projects/types'
+import {
+  deriveRoleArrays,
+  generateProjectKey,
+  isOwnedProject,
+  normalizeEmail,
+} from '../lib/projects/shared'
 import { useAuth } from './auth-context'
 import { useComposer } from './composer-context'
 import { useMoney } from './money-context'
@@ -32,9 +38,10 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const { notify } = useComposer()
 
   const [projects, setProjects] = useState<Project[]>([])
-  const [tasks, setTasks] = useState<ProjectTask[]>([])
+  const [tasksByProject, setTasksByProject] = useState<Record<string, ProjectTask[]>>({})
+  const [loadedProjectsMap, setLoadedProjectsMap] = useState<Record<string, boolean>>({})
+  const [taskErrorProjects, setTaskErrorProjects] = useState<Record<string, boolean>>({})
   const [projectsStatus, setProjectsStatus] = useState<ProjectsStatus>('loading')
-  const [tasksStatus, setTasksStatus] = useState<ProjectsStatus>('loading')
   const [retryKey, setRetryKey] = useState(0)
   const [composer, setComposer] = useState<TaskComposerState>(closedComposer)
   const [milestonePrompt, setMilestonePrompt] = useState<{
@@ -43,6 +50,8 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   } | null>(null)
 
   const uid = user?.uid ?? null
+  const userEmail = user?.email ? normalizeEmail(user.email) : ''
+  const userName = user?.displayName?.trim() || ''
 
   useEffect(() => {
     if (!uid) return
@@ -57,32 +66,69 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       },
     )
 
-    const unsubscribeTasks = projectsApi.tasks.subscribe(
-      (loaded) => {
-        setTasks(loaded)
-        setTasksStatus('ready')
-      },
-      () => {
-        setTasksStatus('error')
-      },
-    )
-
     return () => {
       unsubscribeProjects()
-      unsubscribeTasks()
     }
   }, [uid, retryKey])
 
+  const projectIdsKey = useMemo(
+    () => projects.map((project) => project.id).join(','),
+    [projects],
+  )
+
+  useEffect(() => {
+    if (!uid || projectsStatus !== 'ready' || !projectIdsKey) return
+
+    const ids = projectIdsKey.split(',').filter(Boolean)
+    const unsubscribers = ids.map((projectId) =>
+      projectsApi.tasks.subscribeForProject(
+        projectId,
+        (loaded) => {
+          setTasksByProject((current) => ({ ...current, [projectId]: loaded }))
+          setLoadedProjectsMap((current) => ({ ...current, [projectId]: true }))
+          setTaskErrorProjects((current) =>
+            current[projectId] ? { ...current, [projectId]: false } : current,
+          )
+        },
+        (error) => {
+          const code = (error as { code?: string }).code ?? ''
+          if (code === 'permission-denied') {
+            notify('You no longer have access to one of the shared projects.', 'error')
+            setProjects((current) => current.filter((p) => p.id !== projectId))
+          } else {
+            setTaskErrorProjects((current) => ({ ...current, [projectId]: true }))
+          }
+          setLoadedProjectsMap((current) => ({ ...current, [projectId]: true }))
+        },
+      ),
+    )
+
+    return () => {
+      unsubscribers.forEach((unsubscribe) => unsubscribe())
+    }
+  }, [uid, projectsStatus, projectIdsKey, retryKey, notify])
+
+  const tasks = useMemo(
+    () => projects.flatMap((project) => tasksByProject[project.id] ?? []),
+    [projects, tasksByProject],
+  )
+
+  const anyTasksError = projects.some((project) => taskErrorProjects[project.id])
+  const allTasksLoaded =
+    projectsStatus === 'ready' &&
+    projects.every((project) => Boolean(loadedProjectsMap[project.id]))
+
   const status: ProjectsStatus =
-    projectsStatus === 'error' || tasksStatus === 'error'
+    projectsStatus === 'error' || anyTasksError
       ? 'error'
-      : projectsStatus === 'loading' || tasksStatus === 'loading'
+      : projectsStatus === 'loading' || !allTasksLoaded
         ? 'loading'
         : 'ready'
 
   const reload = useCallback(() => {
     setProjectsStatus('loading')
-    setTasksStatus('loading')
+    setLoadedProjectsMap({})
+    setTaskErrorProjects({})
     setRetryKey((current) => current + 1)
   }, [])
 
@@ -101,65 +147,92 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     setComposer((current) => ({ ...current, open: false }))
   }, [])
 
-  /** Only ask when the milestone exists and is still open. */
+  /** Section 6 privacy: only prompt on the owner's own project + own milestone. */
   const promptForMilestone = useCallback(
-    (milestoneId: string | undefined, taskTitle: string) => {
+    (projectId: string, milestoneId: string | undefined, taskTitle: string) => {
       if (!milestoneId) return
+      const project = projects.find((entry) => entry.id === projectId)
+      if (!isOwnedProject(project, uid)) return
       const milestone = milestones.find((entry) => entry.id === milestoneId)
       if (milestone && !milestone.done) {
         setMilestonePrompt({ milestoneId, taskTitle })
       }
     },
-    [milestones],
+    [projects, uid, milestones],
   )
 
   const saveTask = useCallback<ProjectsContextValue['saveTask']>(
-    (draft, taskId) => {
+    async (draft, taskId) => {
       const title = draft.title.trim()
-      if (!title) return
+      if (!title) return false
 
       const nowIso = new Date().toISOString()
-      const previous = taskId ? tasks.find((entry) => entry.id === taskId) : undefined
-      const milestoneId = draft.milestoneId.trim() || undefined
-      const details = {
-        ...draft,
-        title,
-        milestoneId,
-        notes: draft.notes.trim() || undefined,
-      }
 
       if (taskId) {
-        if (!previous) return
+        const previous = tasks.find((entry) => entry.id === taskId)
+        if (!previous) return false
+
+        const milestoneId = draft.milestoneId.trim() || undefined
         const updated: ProjectTask = {
           ...previous,
-          ...details,
+          projectId: draft.projectId,
+          title,
+          notes: draft.notes.trim() || undefined,
+          status: draft.status,
+          priority: draft.priority,
+          dueDate: draft.dueDate,
+          estimateMinutes: draft.estimateMinutes,
+          tags: Array.isArray(draft.tags) ? draft.tags : previous.tags,
+          subtasks: draft.subtasks,
+          assigneeEmail:
+            draft.assigneeEmail !== undefined ? draft.assigneeEmail : previous.assigneeEmail,
+          milestoneId,
+          updatedAt: nowIso,
           completedAt: draft.status === 'done' ? (previous.completedAt ?? nowIso) : null,
         }
 
-        setTasks((current) => current.map((task) => (task.id === taskId ? updated : task)))
+        setTasksByProject((current) => ({
+          ...current,
+          [previous.projectId]: (current[previous.projectId] ?? []).map((task) =>
+            task.id === taskId ? updated : task,
+          ),
+        }))
 
         void projectsApi.tasks.update(updated).catch(() => {
-          setTasks((current) => current.map((task) => (task.id === taskId ? previous : task)))
+          setTasksByProject((current) => ({
+            ...current,
+            [previous.projectId]: (current[previous.projectId] ?? []).map((task) =>
+              task.id === taskId ? previous : task,
+            ),
+          }))
           notify('Could not update task. Changes reverted.', 'error')
         })
-      } else {
-        const created: ProjectTask = {
-          id: `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-          ...details,
-          createdAt: nowIso,
-          completedAt: draft.status === 'done' ? nowIso : null,
+
+        if (draft.status === 'done' && previous.status !== 'done') {
+          promptForMilestone(updated.projectId, milestoneId, title)
         }
-
-        setTasks((current) => [created, ...current])
-
-        void projectsApi.tasks.add(created).catch(() => {
-          setTasks((current) => current.filter((task) => task.id !== created.id))
-          notify('Could not save task. Changes reverted.', 'error')
-        })
+        return true
       }
 
-      if (draft.status === 'done' && previous?.status !== 'done') {
-        promptForMilestone(milestoneId, title)
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        notify('Creating a task needs an internet connection.', 'error')
+        return false
+      }
+
+      try {
+        const created = await projectsApi.tasks.create(draft)
+        setTasksByProject((current) => {
+          const existing = current[created.projectId] ?? []
+          if (existing.some((task) => task.id === created.id)) return current
+          return { ...current, [created.projectId]: [created, ...existing] }
+        })
+        if (created.status === 'done') {
+          promptForMilestone(created.projectId, created.milestoneId, created.title)
+        }
+        return true
+      } catch {
+        notify('Could not create task. Check your connection and try again.', 'error')
+        return false
       }
     },
     [tasks, promptForMilestone, notify],
@@ -170,21 +243,33 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       const previous = tasks.find((entry) => entry.id === taskId)
       if (!previous || previous.status === next) return
 
+      const nowIso = new Date().toISOString()
       const updated: ProjectTask = {
         ...previous,
         status: next,
-        completedAt: next === 'done' ? (previous.completedAt ?? new Date().toISOString()) : null,
+        updatedAt: nowIso,
+        completedAt: next === 'done' ? (previous.completedAt ?? nowIso) : null,
       }
 
-      setTasks((current) => current.map((entry) => (entry.id === taskId ? updated : entry)))
+      setTasksByProject((current) => ({
+        ...current,
+        [previous.projectId]: (current[previous.projectId] ?? []).map((entry) =>
+          entry.id === taskId ? updated : entry,
+        ),
+      }))
 
       void projectsApi.tasks.update(updated).catch(() => {
-        setTasks((current) => current.map((entry) => (entry.id === taskId ? previous : entry)))
+        setTasksByProject((current) => ({
+          ...current,
+          [previous.projectId]: (current[previous.projectId] ?? []).map((entry) =>
+            entry.id === taskId ? previous : entry,
+          ),
+        }))
         notify('Could not move task. Changes reverted.', 'error')
       })
 
       if (next === 'done') {
-        promptForMilestone(previous.milestoneId, previous.title)
+        promptForMilestone(previous.projectId, previous.milestoneId, previous.title)
       }
     },
     [tasks, promptForMilestone, notify],
@@ -195,12 +280,20 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       const previous = tasks.find((task) => task.id === taskId)
       if (!previous) return
 
-      setTasks((current) => current.filter((task) => task.id !== taskId))
+      setTasksByProject((current) => ({
+        ...current,
+        [previous.projectId]: (current[previous.projectId] ?? []).filter(
+          (task) => task.id !== taskId,
+        ),
+      }))
 
-      void projectsApi.tasks.remove(taskId).catch(() => {
-        setTasks((current) =>
-          current.some((task) => task.id === taskId) ? current : [previous, ...current],
-        )
+      void projectsApi.tasks.remove(previous.projectId, taskId).catch(() => {
+        setTasksByProject((current) => {
+          const list = current[previous.projectId] ?? []
+          return list.some((task) => task.id === taskId)
+            ? current
+            : { ...current, [previous.projectId]: [previous, ...list] }
+        })
         notify('Could not delete task. Changes reverted.', 'error')
       })
     },
@@ -214,15 +307,26 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
 
       const updated: ProjectTask = {
         ...previous,
+        updatedAt: new Date().toISOString(),
         subtasks: previous.subtasks.map((subtask) =>
           subtask.id === subtaskId ? { ...subtask, done: !subtask.done } : subtask,
         ),
       }
 
-      setTasks((current) => current.map((task) => (task.id === taskId ? updated : task)))
+      setTasksByProject((current) => ({
+        ...current,
+        [previous.projectId]: (current[previous.projectId] ?? []).map((task) =>
+          task.id === taskId ? updated : task,
+        ),
+      }))
 
       void projectsApi.tasks.update(updated).catch(() => {
-        setTasks((current) => current.map((task) => (task.id === taskId ? previous : task)))
+        setTasksByProject((current) => ({
+          ...current,
+          [previous.projectId]: (current[previous.projectId] ?? []).map((task) =>
+            task.id === taskId ? previous : task,
+          ),
+        }))
         notify('Could not update subtask. Changes reverted.', 'error')
       })
     },
@@ -232,22 +336,29 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const addProject = useCallback(
     (draft: ProjectDraft) => {
       const name = draft.name.trim()
-      if (!name) return
+      if (!name || !uid || !userEmail) return
 
       const slug =
         name
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/^-+|-+$/g, '') || `project-${Date.now().toString(36)}`
-      const taken = new Set(projects.map((project) => project.id))
+      const takenIds = new Set(projects.map((project) => project.id))
       let id = slug
       let suffix = 2
-      while (taken.has(id)) {
+      while (takenIds.has(id)) {
         id = `${slug}-${suffix}`
         suffix += 1
       }
 
+      const takenKeys = projects
+        .filter((project) => project.ownerUid === uid)
+        .map((project) => project.key)
+      const key = draft.key?.trim().toUpperCase() || generateProjectKey(name, takenKeys)
+      const { team, managers, participants } = deriveRoleArrays([], userEmail, userName)
       const colors: Project['color'][] = ['accent', 'info', 'success', 'warning']
+      const nowIso = new Date().toISOString()
+
       const created: Project = {
         id,
         name,
@@ -256,17 +367,26 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         color: draft.color ?? colors[projects.length % colors.length],
         dueDate: draft.dueDate,
         archived: false,
-        createdAt: new Date().toISOString(),
+        key,
+        nextTaskNumber: 1,
+        ownerUid: uid,
+        ownerEmail: userEmail,
+        team,
+        managers,
+        participants,
+        createdAt: nowIso,
+        updatedAt: nowIso,
       }
 
       setProjects((current) => [...current, created])
+      setLoadedProjectsMap((current) => ({ ...current, [created.id]: true }))
 
       void projectsApi.projects.add(created).catch(() => {
         setProjects((current) => current.filter((project) => project.id !== created.id))
         notify('Could not create project. Changes reverted.', 'error')
       })
     },
-    [projects, notify],
+    [projects, uid, userEmail, userName, notify],
   )
 
   const updateProject = useCallback<ProjectsContextValue['updateProject']>(
@@ -284,6 +404,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         color: draft.color ?? previous.color,
         status: draft.status ?? previous.status,
         dueDate: draft.dueDate,
+        updatedAt: new Date().toISOString(),
       }
 
       setProjects((current) =>
@@ -305,7 +426,11 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       const previous = projects.find((project) => project.id === projectId)
       if (!previous || Boolean(previous.archived) === archived) return
 
-      const updated: Project = { ...previous, archived }
+      const updated: Project = {
+        ...previous,
+        archived,
+        updatedAt: new Date().toISOString(),
+      }
       setProjects((current) =>
         current.map((project) => (project.id === projectId ? updated : project)),
       )
@@ -315,7 +440,9 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
           current.map((project) => (project.id === projectId ? previous : project)),
         )
         notify(
-          archived ? 'Could not archive project. Changes reverted.' : 'Could not restore project. Changes reverted.',
+          archived
+            ? 'Could not archive project. Changes reverted.'
+            : 'Could not restore project. Changes reverted.',
           'error',
         )
       })
@@ -337,24 +464,27 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     (projectId: string) => {
       const previousProject = projects.find((project) => project.id === projectId)
       if (!previousProject) return
-      const previousTasks = tasks.filter((task) => task.projectId === projectId)
+      const previousTasks = tasksByProject[projectId] ?? []
 
       setProjects((current) => current.filter((project) => project.id !== projectId))
-      setTasks((current) => current.filter((task) => task.projectId !== projectId))
+      setTasksByProject((current) => {
+        const next = { ...current }
+        delete next[projectId]
+        return next
+      })
 
       void projectsApi.projects.remove(projectId).catch(() => {
         setProjects((current) =>
           current.some((project) => project.id === projectId) ? current : [...current, previousProject],
         )
-        setTasks((current) => {
-          const existing = new Set(current.map((task) => task.id))
-          const missing = previousTasks.filter((task) => !existing.has(task.id))
-          return missing.length > 0 ? [...missing, ...current] : current
-        })
+        setTasksByProject((current) => ({
+          ...current,
+          [projectId]: previousTasks,
+        }))
         notify('Could not delete project. Changes reverted.', 'error')
       })
     },
-    [projects, tasks, notify],
+    [projects, tasksByProject, notify],
   )
 
   useEffect(() => {

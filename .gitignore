@@ -24,3 +24,4 @@ dist-ssr
 *.sw?
 /freebuff-sites-build/
 .env.local
+firestore.rules.publish

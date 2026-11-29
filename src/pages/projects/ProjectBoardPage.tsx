@@ -24,6 +24,8 @@ import {
   taskStatusMeta,
   type TaskDueFilter,
 } from '../../lib/projects/meta'
+import { isOwnedProject } from '../../lib/projects/shared'
+import { useAuth } from '../../store/auth-context'
 import { useClock } from '../../store/clock-context'
 import { useComposer } from '../../store/composer-context'
 import { useProjects } from '../../store/projects-context'
@@ -44,6 +46,7 @@ const emptyQuickAdd: Record<TaskStatus, string> = {
 }
 
 export function ProjectBoardPage() {
+  const { user } = useAuth()
   const { today } = useClock()
   const {
     status,
@@ -57,6 +60,7 @@ export function ProjectBoardPage() {
     openComposer,
   } = useProjects()
   const { status: studyStatus, milestones } = useStudy()
+  const ownedMilestoneIds = useMemo(() => new Set(milestones.map((m) => m.id)), [milestones])
   const { notify } = useComposer()
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState<'board' | 'list'>('board')
@@ -65,6 +69,12 @@ export function ProjectBoardPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | TaskStatus>('all')
   const [dueFilter, setDueFilter] = useState<TaskDueFilter>('all')
   const [quickTitles, setQuickTitles] = useState<Record<TaskStatus, string>>(emptyQuickAdd)
+  const [quickSaving, setQuickSaving] = useState<Record<TaskStatus, boolean>>({
+    todo: false,
+    doing: false,
+    blocked: false,
+    done: false,
+  })
   const [confirmDeleteTask, setConfirmDeleteTask] = useState<ProjectTask | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
   const [overColumn, setOverColumn] = useState<TaskStatus | null>(null)
@@ -125,14 +135,27 @@ export function ProjectBoardPage() {
     setDueFilter('all')
   }
 
+  const selectedProject = projectFilter !== 'all' ? projectById.get(projectFilter) : undefined
+  const showMoneyCard =
+    projectFilter === 'all' || !selectedProject || isOwnedProject(selectedProject, user?.uid)
+
+  const ownedActiveProjects = useMemo(
+    () => activeProjects.filter((project) => isOwnedProject(project, user?.uid)),
+    [activeProjects, user?.uid],
+  )
+
   const moneyEntries = useMemo(() => {
     const ids = new Set(
-      projectFilter === 'all' ? activeProjects.map((project) => project.id) : [projectFilter],
+      projectFilter === 'all'
+        ? ownedActiveProjects.map((project) => project.id)
+        : isOwnedProject(selectedProject, user?.uid)
+          ? [projectFilter]
+          : [],
     )
     return entries
       .filter((entry) => entry.projectId && ids.has(entry.projectId))
       .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
-  }, [entries, projectFilter, activeProjects])
+  }, [entries, projectFilter, ownedActiveProjects, selectedProject, user?.uid])
 
   const linkedSpend = useMemo(() => totalsFor(moneyEntries).expense, [moneyEntries])
 
@@ -143,8 +166,13 @@ export function ProjectBoardPage() {
     if (!pendingMilestoneId || status !== 'ready' || studyStatus === 'loading') return
 
     const milestone = milestones.find((entry) => entry.id === pendingMilestoneId)
+    const ownedProjects = projects.filter((project) => isOwnedProject(project, user?.uid))
     const projectId =
-      projectFilter !== 'all' ? projectFilter : (activeProjects[0]?.id ?? projects[0]?.id)
+      projectFilter !== 'all'
+        ? isOwnedProject(projectById.get(projectFilter), user?.uid)
+          ? projectFilter
+          : undefined
+        : (ownedActiveProjects[0]?.id ?? ownedProjects[0]?.id)
 
     if (milestone && projectId) {
       openComposer({
@@ -162,8 +190,10 @@ export function ProjectBoardPage() {
     studyStatus,
     milestones,
     projectFilter,
-    activeProjects,
+    projectById,
+    ownedActiveProjects,
     projects,
+    user?.uid,
     openComposer,
     setParams,
   ])
@@ -195,8 +225,9 @@ export function ProjectBoardPage() {
       status: column ?? 'todo',
     })
 
-  const handleQuickAdd = (event: FormEvent, column: TaskStatus) => {
+  const handleQuickAdd = async (event: FormEvent, column: TaskStatus) => {
     event.preventDefault()
+    if (quickSaving[column]) return
     const title = quickTitles[column].trim()
     if (!title) return
     if (!defaultProjectId) {
@@ -204,18 +235,25 @@ export function ProjectBoardPage() {
       return
     }
 
-    saveTask({
-      projectId: defaultProjectId,
-      title,
-      notes: '',
-      status: column,
-      priority: 'medium',
-      dueDate: null,
-      subtasks: [],
-      milestoneId: '',
-    })
-    setQuickTitles((current) => ({ ...current, [column]: '' }))
-    notify(`Added to ${taskStatusMeta[column].label.toLowerCase()}.`)
+    setQuickSaving((current) => ({ ...current, [column]: true }))
+    try {
+      const saved = await saveTask({
+        projectId: defaultProjectId,
+        title,
+        notes: '',
+        status: column,
+        priority: 'medium',
+        dueDate: null,
+        subtasks: [],
+        milestoneId: '',
+      })
+      if (saved) {
+        setQuickTitles((current) => ({ ...current, [column]: '' }))
+        notify(`Added to ${taskStatusMeta[column].label.toLowerCase()}.`)
+      }
+    } finally {
+      setQuickSaving((current) => ({ ...current, [column]: false }))
+    }
   }
 
   return (
@@ -429,27 +467,36 @@ export function ProjectBoardPage() {
                 </header>
 
                 <div className="flex flex-1 flex-col gap-2">
-                  {columnTasks.map((task) => (
-                    <TaskCard
-                      key={task.id}
-                      task={task}
-                      project={projectById.get(task.projectId)}
-                      onEdit={(item) => handleEdit(item.id)}
-                      onToggleDone={(item) => moveTask(item.id, item.status === 'done' ? 'todo' : 'done')}
-                      onMove={moveTask}
-                      onDelete={(item) => setConfirmDeleteTask(item)}
-                      onDragStart={isTouchDevice ? undefined : () => setDragging(task.id)}
-                      onDragEnd={
-                        isTouchDevice
-                          ? undefined
-                          : () => {
-                              setDragging(null)
-                              setOverColumn(null)
-                            }
-                      }
-                      dragging={dragging === task.id}
-                    />
-                  ))}
+                  {columnTasks.map((task) => {
+                    const taskProject = projectById.get(task.projectId)
+                    const showLearningBadge = Boolean(
+                      task.milestoneId &&
+                        isOwnedProject(taskProject, user?.uid) &&
+                        ownedMilestoneIds.has(task.milestoneId),
+                    )
+                    return (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        project={taskProject}
+                        showLearningBadge={showLearningBadge}
+                        onEdit={(item) => handleEdit(item.id)}
+                        onToggleDone={(item) => moveTask(item.id, item.status === 'done' ? 'todo' : 'done')}
+                        onMove={moveTask}
+                        onDelete={(item) => setConfirmDeleteTask(item)}
+                        onDragStart={isTouchDevice ? undefined : () => setDragging(task.id)}
+                        onDragEnd={
+                          isTouchDevice
+                            ? undefined
+                            : () => {
+                                setDragging(null)
+                                setOverColumn(null)
+                              }
+                        }
+                        dragging={dragging === task.id}
+                      />
+                    )
+                  })}
 
                   {columnTasks.length === 0 ? (
                     <p className="rounded-lg border border-dashed border-line px-2 py-5 text-center text-[10.5px] text-muted">
@@ -464,7 +511,7 @@ export function ProjectBoardPage() {
                     onChange={(event) =>
                       setQuickTitles((current) => ({ ...current, [column]: event.target.value }))
                     }
-                    disabled={!defaultProjectId}
+                    disabled={!defaultProjectId || quickSaving[column]}
                     placeholder={defaultProjectId ? '+ Add task, press Enter…' : 'Create a project first'}
                     aria-label={`Quick add task to ${taskStatusMeta[column].label}`}
                     className="h-8 w-full rounded-lg border border-transparent bg-surface/80 px-2.5 text-[11.5px] text-ink placeholder:text-muted/75 transition-colors hover:border-line focus:border-accent focus:bg-surface focus:outline-none disabled:opacity-50"
@@ -558,7 +605,11 @@ export function ProjectBoardPage() {
                                   : formatDueDate(task.dueDate) ?? 'No date'}
                               </span>
                               <Badge tone={priority.tone}>{priority.label}</Badge>
-                              {task.milestoneId ? <Badge tone="info">Learning</Badge> : null}
+                              {task.milestoneId &&
+                              isOwnedProject(project, user?.uid) &&
+                              ownedMilestoneIds.has(task.milestoneId) ? (
+                                <Badge tone="info">Learning</Badge>
+                              ) : null}
                               <Badge tone={taskStatusMeta[task.status].tone}>
                                 {taskStatusMeta[task.status].label}
                               </Badge>
@@ -594,56 +645,58 @@ export function ProjectBoardPage() {
         </Card>
       )}
 
-      <Card className="mt-4">
-        <CardHeader
-          title="Money"
-          description={
-            projectFilter === 'all'
-              ? 'Spending linked to your projects.'
-              : `Spending linked to ${projectById.get(projectFilter)?.name ?? 'this project'}.`
-          }
-          action={
-            <div className="text-right">
-              <p className="text-[16px] font-semibold leading-none tracking-[-0.03em] tabular-nums">
-                {formatMoney(linkedSpend)}
-              </p>
-              <p className="mt-1 text-[10px] text-muted">spent</p>
-            </div>
-          }
-        />
+      {showMoneyCard ? (
+        <Card className="mt-4">
+          <CardHeader
+            title="Money"
+            description={
+              projectFilter === 'all'
+                ? 'Spending linked to your projects.'
+                : `Spending linked to ${projectById.get(projectFilter)?.name ?? 'this project'}.`
+            }
+            action={
+              <div className="text-right">
+                <p className="text-[16px] font-semibold leading-none tracking-[-0.03em] tabular-nums">
+                  {formatMoney(linkedSpend)}
+                </p>
+                <p className="mt-1 text-[10px] text-muted">spent</p>
+              </div>
+            }
+          />
 
-        {moneyEntries.length === 0 ? (
-          <p className="px-5 pb-5 pt-3 text-[12px] leading-relaxed text-muted">
-            No entries are linked yet — add one from Money and pick this project.
-          </p>
-        ) : (
-          <ul className="px-3 pb-3 pt-2">
-            {moneyEntries.slice(0, 6).map((entry) => (
-              <li key={entry.id} className="flex items-center gap-3 rounded-xl px-2 py-2">
-                <span className="w-12 shrink-0 text-[10.5px] tabular-nums text-muted">
-                  {formatShortDate(entry.date)}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[12px] text-ink">
-                  {entry.note || entryLabel(entry.kind, entry.category)}
-                  {projectFilter === 'all' && entry.projectId ? (
-                    <span className="ml-1.5 text-[10.5px] text-muted">
-                      {projectById.get(entry.projectId)?.name ?? ''}
-                    </span>
-                  ) : null}
-                </span>
-                <span
-                  className={cn(
-                    'shrink-0 text-[12px] font-medium tabular-nums',
-                    entry.direction === 'in' ? 'text-success' : 'text-ink',
-                  )}
-                >
-                  {formatSignedMoney(entry.amount, entry.direction)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+          {moneyEntries.length === 0 ? (
+            <p className="px-5 pb-5 pt-3 text-[12px] leading-relaxed text-muted">
+              No entries are linked yet — add one from Money and pick this project.
+            </p>
+          ) : (
+            <ul className="px-3 pb-3 pt-2">
+              {moneyEntries.slice(0, 6).map((entry) => (
+                <li key={entry.id} className="flex items-center gap-3 rounded-xl px-2 py-2">
+                  <span className="w-12 shrink-0 text-[10.5px] tabular-nums text-muted">
+                    {formatShortDate(entry.date)}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[12px] text-ink">
+                    {entry.note || entryLabel(entry.kind, entry.category)}
+                    {projectFilter === 'all' && entry.projectId ? (
+                      <span className="ml-1.5 text-[10.5px] text-muted">
+                        {projectById.get(entry.projectId)?.name ?? ''}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span
+                    className={cn(
+                      'shrink-0 text-[12px] font-medium tabular-nums',
+                      entry.direction === 'in' ? 'text-success' : 'text-ink',
+                    )}
+                  >
+                    {formatSignedMoney(entry.amount, entry.direction)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      ) : null}
 
       {view === 'board' ? (
         <p className="mt-4 text-center text-[11px] text-muted">

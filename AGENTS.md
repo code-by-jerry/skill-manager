@@ -23,12 +23,12 @@ Stack: Vite, React 19, TypeScript, Tailwind v4, react-router-dom 7, lucide-react
 - Format currency through `src/lib/money/format.ts` (INR, en-IN grouping). Weeks start on Monday.
 
 ## Data rules (Firestore)
-- All data lives under `users/{uid}/...`. Never read or write outside that path.
+- Money and Study live under `users/{uid}/...`; shared Projects live in top-level `projects/{id}` per `PHASE_G_PLAN.md`. Never read or write outside those paths (`approvedUsers/{email}` is used for collaborator sign-in checks per `PHASE_G_PLAN.md`).
 - Document ID = the entity's existing `id`.
 - Dates in `'YYYY-MM-DD'` form stay strings. Strip `undefined` before writes.
 - Bound every query (date range or limit). Use batched writes (max 500 ops) for bulk work.
 - Do not attach realtime listeners to collections a screen does not need; unsubscribe on unmount.
-- Security rules must keep access limited to the signed-in, allow-listed user's own `users/{uid}` path.
+- Security rules must keep Money and Study limited to the signed-in, allow-listed user's own `users/{uid}` path, and scope Projects strictly by `participants` / `managers` / `ownerUid`.
 
 ## UI rules
 - **Keep the existing look and feel.** Use design tokens from `src/index.css` (CSS variables via `@theme inline`); no raw hex colors in components. Use `cn()` for class merging.

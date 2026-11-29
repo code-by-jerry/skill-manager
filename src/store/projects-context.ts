@@ -27,7 +27,7 @@ export interface ProjectsContextValue {
   entries: MoneyEntry[]
   composer: TaskComposerState
   reload: () => void
-  saveTask: (draft: TaskDraft, taskId?: string) => void
+  saveTask: (draft: TaskDraft, taskId?: string) => Promise<boolean>
   moveTask: (taskId: string, status: TaskStatus) => void
   deleteTask: (taskId: string) => void
   toggleSubtask: (taskId: string, subtaskId: string) => void

@@ -18,6 +18,7 @@ import { Badge } from '../ui/badge'
 export function TaskCard({
   task,
   project,
+  showLearningBadge = false,
   onEdit,
   onToggleDone,
   onMove,
@@ -28,6 +29,7 @@ export function TaskCard({
 }: {
   task: ProjectTask
   project?: Project
+  showLearningBadge?: boolean
   onEdit: (task: ProjectTask) => void
   onToggleDone: (task: ProjectTask) => void
   onMove: (taskId: string, status: ProjectTask['status']) => void
@@ -141,7 +143,7 @@ export function TaskCard({
             {subtasks.done}/{subtasks.total} steps
           </span>
         ) : null}
-        {task.milestoneId ? (
+        {showLearningBadge && task.milestoneId ? (
           <Badge tone="info">
             <GraduationCap className="size-2.5" strokeWidth={2.2} aria-hidden="true" />
             Learning

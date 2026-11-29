@@ -1,11 +1,11 @@
 import { addDays, toISODate } from '../../lib/date'
-import type { Project, ProjectTask, Subtask } from './types'
+import type { LegacyProject, LegacyProjectTask, Subtask } from './types'
 
 const date = (offset: number) => toISODate(addDays(new Date(), offset))
 
 const subtask = (id: string, title: string, done = false): Subtask => ({ id, title, done })
 
-export const seedProjects: Project[] = [
+export const seedProjects: LegacyProject[] = [
   {
     id: 'portfolio',
     name: 'Portfolio redesign',
@@ -53,7 +53,7 @@ export const seedProjects: Project[] = [
   },
 ]
 
-export const seedTasks: ProjectTask[] = [
+export const seedTasks: LegacyProjectTask[] = [
   {
     id: 'task-01',
     projectId: 'portfolio',

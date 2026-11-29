@@ -19,7 +19,9 @@ import {
   methods,
   needsPerson,
 } from '../../lib/money/meta'
+import { isOwnedProject } from '../../lib/projects/shared'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { useAuth } from '../../store/auth-context'
 import { useClock } from '../../store/clock-context'
 import { useComposer } from '../../store/composer-context'
 import { useMoney } from '../../store/money-context'
@@ -80,6 +82,7 @@ function buildInitialDraft(
 }
 
 function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
+  const { user } = useAuth()
   const { composer, closeComposer, addEntry, updateEntry } = useMoney()
   const { projects } = useProjects()
   const { notify } = useComposer()
@@ -88,9 +91,11 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
   const selectableProjects = useMemo(
     () =>
       projects.filter(
-        (project) => !project.archived || project.id === editing?.projectId,
+        (project) =>
+          isOwnedProject(project, user?.uid) &&
+          (!project.archived || project.id === editing?.projectId),
       ),
-    [projects, editing?.projectId],
+    [projects, editing?.projectId, user?.uid],
   )
 
   const [draft, setDraft] = useState<MoneyEntryDraft>(() =>

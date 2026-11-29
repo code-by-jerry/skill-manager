@@ -29,12 +29,18 @@ import {
   projectProgress,
   projectStatusMeta,
 } from '../../lib/projects/meta'
+import { isOwnedProject } from '../../lib/projects/shared'
+import { useAuth } from '../../store/auth-context'
 import { useClock } from '../../store/clock-context'
 import { useComposer } from '../../store/composer-context'
 import { useProjects } from '../../store/projects-context'
+import { useStudy } from '../../store/study-context'
 
 export function ProjectsPage() {
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const { milestones } = useStudy()
+  const ownedMilestoneIds = useMemo(() => new Set(milestones.map((m) => m.id)), [milestones])
   const { today } = useClock()
   const {
     status,
@@ -210,7 +216,9 @@ export function ProjectsPage() {
             const progress = projectProgress(projectTasks)
             const color = projectColorStyles[project.color]
             const open = projectTasks.filter((task) => task.status !== 'done').length
-            const spend = totalsFor(entries.filter((entry) => entry.projectId === project.id)).expense
+            const spend = isOwnedProject(project, user?.uid)
+              ? totalsFor(entries.filter((entry) => entry.projectId === project.id)).expense
+              : 0
 
             return (
               <article
@@ -358,7 +366,9 @@ export function ProjectsPage() {
                         {formatDueDate(task.dueDate) ?? 'No date'}
                       </span>
 
-                      {task.milestoneId ? (
+                      {task.milestoneId &&
+                      isOwnedProject(project, user?.uid) &&
+                      ownedMilestoneIds.has(task.milestoneId) ? (
                         <Badge tone="info" className="shrink-0">
                           <GraduationCap className="size-2.5" strokeWidth={2.2} aria-hidden="true" />
                           Learning
