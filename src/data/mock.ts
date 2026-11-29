@@ -6,6 +6,7 @@ import type {
   LearningItem,
   Milestone,
   Skill,
+  StudyGoal,
   UserProfile,
   UserSettings,
 } from './types'
@@ -90,6 +91,24 @@ export const skills: Skill[] = [
     itemsCompleted: 3,
     goal: 'Reach Intermediate by Jun 2027',
     targetDate: '2027-06-30',
+  },
+]
+
+/** Role-level outcomes. Goals group skills; progress is derived at read time. */
+export const goals: StudyGoal[] = [
+  {
+    id: 'goal-fullstack',
+    title: 'Full-stack Developer',
+    description: 'Ship features end to end — data model, API and interface — without waiting on someone else.',
+    targetDate: '2027-06-30',
+    skillIds: ['python', 'sql', 'system-design', 'dsa'],
+  },
+  {
+    id: 'goal-design-literate',
+    title: 'Design-literate engineer',
+    description: 'Hold my own in product and design conversations, and present clearly in English.',
+    targetDate: '2027-03-31',
+    skillIds: ['design', 'english'],
   },
 ]
 

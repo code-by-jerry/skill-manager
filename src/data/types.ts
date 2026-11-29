@@ -47,16 +47,21 @@ export interface LearningItemDraft {
   notes: string
 }
 
-export interface Skill {
+/** The part of a skill the user owns — everything else is derived from items. */
+export interface SkillRecord {
   id: string
   name: string
   level: SkillLevel
-  /** 0 - 100, distance to the next level (or to the target goal). */
+  /** What this skill should eventually be able to do. */
+  goal: string
+  targetDate: string
+}
+
+export interface Skill extends SkillRecord {
+  /** 0 - 100, derived from linked items and milestones. */
   progress: number
   hoursInvested: number
   itemsCompleted: number
-  goal: string
-  targetDate: string
 }
 
 export interface SkillDraft {
@@ -98,6 +103,42 @@ export interface Milestone {
   title: string
   done: boolean
   dueDate: string | null
+}
+
+export interface MilestoneDraft {
+  title: string
+  dueDate: string | null
+}
+
+/** A role-level outcome that groups several skills, e.g. "Full-stack Developer". */
+export interface StudyGoal {
+  id: string
+  title: string
+  description: string
+  targetDate: string
+  skillIds: string[]
+}
+
+export interface StudyGoalDraft {
+  title: string
+  description: string
+  targetDate: string
+  skillIds: string[]
+}
+
+/** A goal joined with the live numbers it stands for. */
+export interface GoalSummary {
+  id: string
+  title: string
+  description: string
+  targetDate: string
+  skills: Skill[]
+  /** Average of the member skills' derived progress. */
+  progress: number
+  milestonesDone: number
+  milestonesTotal: number
+  hoursInvested: number
+  itemsCompleted: number
 }
 
 export interface UserProfile {
@@ -162,6 +203,7 @@ export interface DashboardData {
   continueLearning: LearningItem[]
   skills: Skill[]
   topSkills: Skill[]
+  goals: GoalSummary[]
   bookmarks: LearningItem[]
   counts: WorkspaceCounts
 }

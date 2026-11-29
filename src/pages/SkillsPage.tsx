@@ -1,6 +1,6 @@
 import { Info, Plus, Sparkles } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { AddSkillDialog } from '../components/skills/AddSkillDialog'
+import { SkillDialog } from '../components/skills/SkillDialog'
 import { SkillCard } from '../components/skills/SkillCard'
 import { SkillsSkeleton } from '../components/skills/SkillsSkeleton'
 import { Card } from '../components/ui/card'
@@ -13,7 +13,7 @@ import { useStudy } from '../store/study-context'
 const NO_SKILLS: Skill[] = []
 
 export function SkillsPage() {
-  const { status, dashboard, items, milestones, reload, addSkill } = useStudy()
+  const { status, dashboard, items, milestones, reload, saveSkill } = useStudy()
   const { notify } = useComposer()
   const [adding, setAdding] = useState(false)
 
@@ -67,7 +67,7 @@ export function SkillsPage() {
       : `${skills.length} skills · ${hours}h invested · ${milestonesDone} of ${milestonesTotal} milestones complete.`
 
   const handleSave = (draft: SkillDraft) => {
-    addSkill(draft)
+    saveSkill(draft)
     setAdding(false)
     notify(`${draft.name.trim()} added. Link an item to it whenever you're ready.`)
   }
@@ -135,7 +135,7 @@ export function SkillsPage() {
         )}
       </div>
 
-      {adding ? <AddSkillDialog onClose={() => setAdding(false)} onSave={handleSave} /> : null}
+      {adding ? <SkillDialog onClose={() => setAdding(false)} onSave={handleSave} /> : null}
     </div>
   )
 }
