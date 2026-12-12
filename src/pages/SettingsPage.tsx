@@ -1,4 +1,4 @@
-import { Cloud, Target, UserRound } from 'lucide-react'
+import { Cloud, LogOut, Target, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ThemeToggle } from '../components/layout/ThemeToggle'
 import { UserAvatar } from '../components/layout/UserAvatar'
@@ -155,7 +155,7 @@ function SettingsContent({
 }
 
 export function SettingsPage() {
-  const { user, isFullUser } = useAuth()
+  const { user, isFullUser, signOut } = useAuth()
   const study = useOptionalStudy()
   const { theme } = useTheme()
   const [online, setOnline] = useState(() =>
@@ -240,11 +240,21 @@ export function SettingsPage() {
               </Badge>
             }
           />
-          <div className="flex items-center gap-2.5 px-5 pb-5 pt-3 text-[12px] text-ink-soft">
-            <Cloud className="size-3.5 shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
-            <span className="truncate">
-              Signed in as <span className="font-medium text-ink">{user?.email ?? 'Unknown'}</span>
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-5 pt-3 text-[12px] text-ink-soft">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Cloud className="size-3.5 shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
+              <span className="truncate">
+                Signed in as <span className="font-medium text-ink">{user?.email ?? 'Unknown'}</span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[12px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+            >
+              <LogOut className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+              Sign out
+            </button>
           </div>
         </Card>
 
@@ -330,11 +340,21 @@ export function SettingsPage() {
             </Badge>
           }
         />
-        <div className="flex items-center gap-2.5 px-5 pb-5 pt-3 text-[12px] text-ink-soft">
-          <Cloud className="size-3.5 shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
-          <span className="truncate">
-            Signed in as <span className="font-medium text-ink">{user?.email ?? 'Unknown'}</span>
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-5 pt-3 text-[12px] text-ink-soft">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Cloud className="size-3.5 shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
+            <span className="truncate">
+              Signed in as <span className="font-medium text-ink">{user?.email ?? 'Unknown'}</span>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[12px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+          >
+            <LogOut className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+            Sign out
+          </button>
         </div>
       </Card>
 
