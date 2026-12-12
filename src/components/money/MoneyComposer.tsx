@@ -113,9 +113,17 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
   const { today } = useClock()
 
   const activeAccounts = useMemo(() => accounts.filter((a) => !a.archived), [accounts])
-  const defaultAccount = useMemo(
-    () => activeAccounts.find((a) => a.isDefault) ?? activeAccounts[0] ?? null,
+  const nonCashAccounts = useMemo(
+    () => activeAccounts.filter((a) => a.type !== 'cash'),
     [activeAccounts],
+  )
+  const cashAccounts = useMemo(
+    () => activeAccounts.filter((a) => a.type === 'cash'),
+    [activeAccounts],
+  )
+  const defaultAccount = useMemo(
+    () => nonCashAccounts.find((a) => a.isDefault) ?? nonCashAccounts[0] ?? null,
+    [nonCashAccounts],
   )
 
   const selectableProjects = useMemo(
@@ -211,7 +219,13 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
         : draft.direction === 'in'
           ? 'salary'
           : 'expense'
-    const next = { ...draft, kind }
+    const validAccountId =
+      draft.method === 'cash'
+        ? cashAccounts.some((a) => a.id === draft.accountId)
+          ? draft.accountId
+          : ''
+        : draft.accountId
+    const next = { ...draft, kind, accountId: validAccountId }
 
     if (editing) {
       updateEntry(editing.id, next)
@@ -454,26 +468,40 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
                       onClick={() => {
                         const nextMethod = method as MoneyMethod
                         if (nextMethod === 'cash') {
-                          const cashAcc = activeAccounts.find((a) => a.type === 'cash')
+                          const cashAcc =
+                            cashAccounts.find((a) => a.isDefault) ?? cashAccounts[0]
+                          setBankSearchOpen(false)
                           patch({
                             method: nextMethod,
                             upiApp: '',
-                            ...(cashAcc ? { accountId: cashAcc.id } : {}),
+                            accountId: cashAcc ? cashAcc.id : '',
                           })
                           return
                         }
+
+                        const currentIsCash = cashAccounts.some((a) => a.id === draft.accountId)
                         if (nextMethod === 'bank') {
                           const bankAcc =
-                            activeAccounts.find((a) => a.type === 'bank' && a.isDefault) ??
-                            activeAccounts.find((a) => a.type === 'bank')
+                            nonCashAccounts.find((a) => a.type === 'bank' && a.isDefault) ??
+                            nonCashAccounts.find((a) => a.type === 'bank') ??
+                            defaultAccount
                           patch({
                             method: nextMethod,
                             upiApp: '',
-                            ...(bankAcc ? { accountId: bankAcc.id } : {}),
+                            accountId:
+                              !draft.accountId || currentIsCash
+                                ? (bankAcc?.id ?? '')
+                                : draft.accountId,
                           })
                           return
                         }
-                        patch({ method: nextMethod })
+
+                        patch({
+                          method: nextMethod,
+                          ...(currentIsCash || !draft.accountId
+                            ? { accountId: defaultAccount?.id ?? '' }
+                            : {}),
+                        })
                       }}
                       className={cn(
                         'flex h-8 items-center justify-center gap-1 rounded-lg text-[11px] font-medium transition-colors duration-200',
@@ -519,9 +547,33 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
                 </div>
               ) : null}
 
-              {activeAccounts.length > 0 || draft.method !== 'cash' ? (
+              {draft.method === 'cash' ? (
+                cashAccounts.length > 0 ? (
+                  <div className="mt-2.5">
+                    <Field label="Cash wallet" htmlFor="money-account">
+                      <select
+                        id="money-account"
+                        value={
+                          cashAccounts.some((a) => a.id === draft.accountId)
+                            ? (draft.accountId ?? '')
+                            : ''
+                        }
+                        onChange={(event) => patch({ accountId: event.target.value })}
+                        className={fieldClass}
+                      >
+                        <option value="">No wallet</option>
+                        {cashAccounts.map((acc) => (
+                          <option key={acc.id} value={acc.id}>
+                            {acc.name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+                ) : null
+              ) : (
                 <div className="mt-2.5">
-                  {activeAccounts.length > 0 ? (
+                  {nonCashAccounts.length > 0 ? (
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <label
@@ -546,7 +598,7 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
                         className={fieldClass}
                       >
                         <option value="">No account</option>
-                        {activeAccounts.map((acc) => (
+                        {nonCashAccounts.map((acc) => (
                           <option key={acc.id} value={acc.id}>
                             {acc.name}
                             {acc.linkedUpiApp ? ` (${upiAppMeta[acc.linkedUpiApp].label})` : ''}
@@ -556,18 +608,18 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
                     </div>
                   ) : null}
 
-                  {activeAccounts.length === 0 || bankSearchOpen ? (
+                  {nonCashAccounts.length === 0 || bankSearchOpen ? (
                     <div
                       className={cn(
                         'rounded-xl border border-line bg-canvas/50 p-2.5',
-                        activeAccounts.length > 0 && 'mt-2',
+                        nonCashAccounts.length > 0 && 'mt-2',
                       )}
                     >
                       <label
                         htmlFor="composer-bank-search"
                         className="block text-[11px] font-medium text-ink-soft"
                       >
-                        {activeAccounts.length === 0
+                        {nonCashAccounts.length === 0
                           ? 'No bank saved yet — search & add an Indian bank'
                           : 'Quick-add an Indian bank'}
                       </label>
@@ -607,7 +659,7 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
                     </div>
                   ) : null}
                 </div>
-              ) : null}
+              )}
             </div>
 
             <button
