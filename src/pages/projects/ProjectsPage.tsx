@@ -8,6 +8,7 @@ import {
   PencilLine,
   Plus,
   Trash2,
+  UserCheck,
   Users,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -34,9 +35,11 @@ import {
   projectStatusMeta,
 } from '../../lib/projects/meta'
 import {
+  canManageOrganization,
   getProjectViewerRole,
   isOwnedProject,
   isProjectManager,
+  normalizeEmail,
   type ProjectViewerRole,
 } from '../../lib/projects/shared'
 import { useAuth } from '../../store/auth-context'
@@ -53,7 +56,8 @@ const roleBadgeMeta: Record<ProjectViewerRole, { label: string; tone: 'accent' |
 
 export function ProjectsPage() {
   const navigate = useNavigate()
-  const { user, isFullUser } = useAuth()
+  const { user, isFullUser, isSuperAdmin } = useAuth()
+  const userEmail = user?.email ? normalizeEmail(user.email) : ''
   const study = useOptionalStudy()
   const ownedMilestoneIds = useMemo(
     () => new Set((study?.milestones ?? []).map((m) => m.id)),
@@ -66,6 +70,8 @@ export function ProjectsPage() {
     organizations,
     selectedOrgId,
     setSelectedOrgId,
+    meMode,
+    setMeMode,
     tasks,
     entries,
     reload,
@@ -107,8 +113,27 @@ export function ProjectsPage() {
   )
 
   const activeProjects = useMemo(
-    () => projects.filter((project) => !project.archived && matchesOrg(project)),
-    [projects, matchesOrg],
+    () =>
+      projects.filter((project) => {
+        if (project.archived || !matchesOrg(project)) return false
+        if (meMode && userEmail && !project.participants.includes(userEmail)) return false
+        return true
+      }),
+    [projects, matchesOrg, meMode, userEmail],
+  )
+  const managedOrgsCount = useMemo(
+    () => organizations.filter((org) => canManageOrganization(org, userEmail, isSuperAdmin)).length,
+    [organizations, userEmail, isSuperAdmin],
+  )
+  const myAssignedOpenCount = useMemo(
+    () =>
+      tasks.filter(
+        (task) =>
+          task.status !== 'done' &&
+          task.assigneeEmail &&
+          normalizeEmail(task.assigneeEmail) === userEmail,
+      ).length,
+    [tasks, userEmail],
   )
   const ownedActiveProjects = useMemo(
     () => activeProjects.filter((project) => isOwnedProject(project, user?.uid)),
@@ -339,6 +364,20 @@ export function ProjectsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={meMode}
+            onClick={() => setMeMode(!meMode)}
+            className={cn(
+              'inline-flex h-[38px] items-center gap-1.5 rounded-xl border px-3 text-[12.5px] font-medium transition-colors',
+              meMode
+                ? 'border-accent bg-accent-soft text-accent-ink'
+                : 'border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink',
+            )}
+          >
+            <UserCheck className="size-3.5" strokeWidth={2} aria-hidden="true" />
+            Me mode
+          </button>
           {isFullUser ? (
             <button
               type="button"
@@ -412,6 +451,29 @@ export function ProjectsPage() {
             No organization
           </button>
         </div>
+      ) : null}
+
+      {meMode ? (
+        <Card className="mt-4 border-accent/35 bg-accent-soft/25 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[12.5px] font-semibold text-ink">
+                Me mode ·{' '}
+                {isSuperAdmin ? 'Super Admin' : isFullUser ? 'Admin' : 'Invited Member'}
+              </p>
+              <p className="mt-0.5 text-[11.5px] text-ink-soft">
+                Showing your access: {managedOrgsCount} managed orgs · {activeProjects.length} accessible projects · {myAssignedOpenCount} open tasks assigned to you.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMeMode(false)}
+              className="h-7 rounded-lg border border-line bg-surface px-2.5 text-[11.5px] font-medium text-ink-soft hover:text-ink"
+            >
+              Show all
+            </button>
+          </div>
+        </Card>
       ) : null}
 
       {activeProjects.length === 0 ? (

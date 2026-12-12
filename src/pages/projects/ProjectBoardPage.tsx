@@ -1,4 +1,4 @@
-import { LayoutGrid, List, Plus, Search, SearchX, Users, X } from 'lucide-react'
+import { LayoutGrid, List, Plus, Search, SearchX, UserCheck, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ProjectTeamDialog } from '../../components/projects/ProjectTeamDialog'
@@ -56,6 +56,8 @@ export function ProjectBoardPage() {
     organizations,
     selectedOrgId,
     setSelectedOrgId,
+    meMode,
+    setMeMode,
     tasks,
     entries,
     runningTimer,
@@ -126,7 +128,10 @@ export function ProjectBoardPage() {
     return tasks.filter((task) => visibleIds.has(task.projectId))
   }, [tasks, projectFilter, activeProjects])
 
+  const userEmail = user?.email ? normalizeEmail(user.email) : ''
+
   const filtering =
+    meMode ||
     query.trim().length > 0 ||
     priorityFilter !== 'all' ||
     statusFilter !== 'all' ||
@@ -153,6 +158,9 @@ export function ProjectBoardPage() {
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return projectScoped.filter((task) => {
+      if (meMode && (!task.assigneeEmail || normalizeEmail(task.assigneeEmail) !== userEmail)) {
+        return false
+      }
       if (priorityFilter !== 'all' && task.priority !== priorityFilter) return false
       if (statusFilter !== 'all' && task.status !== statusFilter) return false
       if (!matchesTaskDueFilter(task, dueFilter, today)) return false
@@ -167,9 +175,10 @@ export function ProjectBoardPage() {
       }
       return true
     })
-  }, [projectScoped, priorityFilter, statusFilter, dueFilter, assigneeFilter, query, today])
+  }, [projectScoped, meMode, userEmail, priorityFilter, statusFilter, dueFilter, assigneeFilter, query, today])
 
   const clearFilters = () => {
+    setMeMode(false)
     setQuery('')
     setPriorityFilter('all')
     setStatusFilter('all')
@@ -365,6 +374,21 @@ export function ProjectBoardPage() {
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            aria-pressed={meMode}
+            onClick={() => setMeMode(!meMode)}
+            className={cn(
+              'inline-flex h-[38px] items-center gap-1.5 rounded-xl border px-3 text-[12.5px] font-medium transition-colors',
+              meMode
+                ? 'border-accent bg-accent-soft text-accent-ink'
+                : 'border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink',
+            )}
+          >
+            <UserCheck className="size-3.5" strokeWidth={2} aria-hidden="true" />
+            Me mode
+          </button>
 
           <button
             type="button"

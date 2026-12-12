@@ -1,8 +1,9 @@
-import { Building2, Plus, Trash2, Users, X } from 'lucide-react'
+import { Building2, Plus, ShieldCheck, Trash2, Users, X } from 'lucide-react'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Organization } from '../../data/projects/types'
 import { useDialogFocus } from '../../lib/useDialogFocus'
-import { normalizeEmail } from '../../lib/projects/shared'
+import { canManageOrganization, getOrganizationAdmins, normalizeEmail } from '../../lib/projects/shared'
+import { useAuth } from '../../store/auth-context'
 import { useProjects } from '../../store/projects-context'
 import { useToast } from '../../store/toast-context'
 import { Badge } from '../ui/badge'
@@ -13,21 +14,24 @@ const fieldClass =
   'mt-1 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[16px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface sm:text-[12.5px]'
 
 export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
+  const { user, isFullUser, isSuperAdmin } = useAuth()
   const {
     organizations,
     knownUsers,
     addOrganization,
     updateOrganizationMembers,
+    updateOrganizationAdmins,
     deleteOrganization,
   } = useProjects()
   const { notify } = useToast()
   const [selectedId, setSelectedId] = useState<string>(() => organizations[0]?.id ?? '')
-  const [creating, setCreating] = useState(() => organizations.length === 0)
+  const [creating, setCreating] = useState(() => isFullUser && organizations.length === 0)
   const [newName, setNewName] = useState('')
   const [newDesc, setNewDesc] = useState('')
   const [memberEmail, setMemberEmail] = useState('')
   const [memberName, setMemberName] = useState('')
   const [memberCap, setMemberCap] = useState('40')
+  const [adminEmailInput, setAdminEmailInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmDeleteOrg, setConfirmDeleteOrg] = useState<Organization | null>(null)
@@ -38,6 +42,20 @@ export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
   const selectedOrg = useMemo(
     () => organizations.find((org) => org.id === selectedId) ?? organizations[0] ?? null,
     [organizations, selectedId],
+  )
+
+  const userEmail = user?.email ? normalizeEmail(user.email) : ''
+  const canManageSelected = canManageOrganization(
+    selectedOrg ?? undefined,
+    userEmail,
+    isSuperAdmin,
+  )
+  const canDeleteSelected = Boolean(
+    selectedOrg && (isSuperAdmin || normalizeEmail(selectedOrg.ownerEmail) === userEmail),
+  )
+  const selectedOrgAdmins = useMemo(
+    () => getOrganizationAdmins(selectedOrg ?? undefined),
+    [selectedOrg],
   )
 
   const suggestedMembers = useMemo(() => {
@@ -182,21 +200,23 @@ export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
               </button>
             ))}
 
-            <button
-              type="button"
-              onClick={() => {
-                setCreating(true)
-                setError('')
-              }}
-              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-3 text-[12px] font-medium transition-colors ${
-                creating
-                  ? 'border-accent bg-accent-soft text-accent-ink'
-                  : 'border-dashed border-line-strong text-muted hover:bg-soft hover:text-ink'
-              }`}
-            >
-              <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
-              New organization
-            </button>
+            {isFullUser ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCreating(true)
+                  setError('')
+                }}
+                className={`inline-flex h-8 items-center gap-1 rounded-lg border px-3 text-[12px] font-medium transition-colors ${
+                  creating
+                    ? 'border-accent bg-accent-soft text-accent-ink'
+                    : 'border-dashed border-line-strong text-muted hover:bg-soft hover:text-ink'
+                }`}
+              >
+                <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
+                New organization
+              </button>
+            ) : null}
           </div>
 
           {creating ? (
@@ -254,16 +274,92 @@ export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
                     <p className="mt-0.5 text-[12px] text-muted">{selectedOrg.description}</p>
                   ) : null}
                 </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setConfirmDeleteOrg(selectedOrg)}
-                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-line px-2.5 text-[11.5px] font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-40"
-                >
-                  <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
-                  Delete
-                </button>
+                {canDeleteSelected ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmDeleteOrg(selectedOrg)}
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-line px-2.5 text-[11.5px] font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-40"
+                  >
+                    <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                    Delete
+                  </button>
+                ) : null}
               </div>
+
+              {isSuperAdmin ? (
+                <div className="rounded-xl border border-line bg-canvas/50 p-3">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    <ShieldCheck className="size-3.5 text-accent" strokeWidth={2} aria-hidden="true" />
+                    Assigned Admins ({selectedOrgAdmins.length})
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {selectedOrgAdmins.map((adminEmail) => {
+                      const isOwner = adminEmail === normalizeEmail(selectedOrg.ownerEmail)
+                      return (
+                        <span
+                          key={adminEmail}
+                          className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink"
+                        >
+                          {adminEmail}
+                          {!isOwner ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true)
+                                await updateOrganizationAdmins(
+                                  selectedOrg.id,
+                                  selectedOrgAdmins.filter((e) => e !== adminEmail),
+                                )
+                                setBusy(false)
+                              }}
+                              aria-label={`Remove admin ${adminEmail}`}
+                              className="text-muted hover:text-danger"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          ) : null}
+                        </span>
+                      )
+                    })}
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      type="email"
+                      value={adminEmailInput}
+                      onChange={(e) => setAdminEmailInput(e.target.value)}
+                      placeholder="Assign admin Gmail…"
+                      className="h-8 flex-1 rounded-lg border border-line bg-surface px-2.5 text-[16px] text-ink placeholder:text-ink-mute focus:border-accent sm:text-[12px]"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy || !adminEmailInput.trim()}
+                      onClick={async () => {
+                        const normalized = normalizeEmail(adminEmailInput)
+                        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+                          setError('Enter a valid Gmail to assign as org admin.')
+                          return
+                        }
+                        setBusy(true)
+                        setError('')
+                        const ok = await updateOrganizationAdmins(selectedOrg.id, [
+                          ...selectedOrgAdmins,
+                          normalized,
+                        ])
+                        setBusy(false)
+                        if (ok) {
+                          notify(`Assigned ${normalized} as admin of ${selectedOrg.name}.`)
+                          setAdminEmailInput('')
+                        }
+                      }}
+                      className="h-8 rounded-lg bg-accent px-3 text-[11.5px] font-semibold text-white hover:bg-accent-hover disabled:opacity-40 dark:text-canvas"
+                    >
+                      Assign
+                    </button>
+                  </div>
+                </div>
+              ) : null}
 
               <div>
                 <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
@@ -287,7 +383,7 @@ export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
                       </div>
                       {normalizeEmail(member.email) === normalizeEmail(selectedOrg.ownerEmail) ? (
                         <Badge tone="accent">Owner</Badge>
-                      ) : (
+                      ) : canManageSelected ? (
                         <button
                           type="button"
                           disabled={busy}
@@ -297,13 +393,14 @@ export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
                         >
                           <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
                         </button>
-                      )}
+                      ) : null}
                     </li>
                   ))}
                 </ul>
               </div>
 
-              <form onSubmit={handleAddMemberSubmit} className="space-y-2.5 border-t border-line/70 pt-3">
+              {canManageSelected ? (
+                <form onSubmit={handleAddMemberSubmit} className="space-y-2.5 border-t border-line/70 pt-3">
                 <p className="text-[12px] font-semibold text-ink">Add person to {selectedOrg.name}</p>
                 <div>
                   <label htmlFor="org-member-email" className="block text-[11.5px] font-medium text-ink-soft">
@@ -413,6 +510,17 @@ export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
                   </button>
                 </div>
               </form>
+              ) : (
+                <div className="flex justify-end border-t border-line/70 pt-3">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="h-9 rounded-xl border border-line px-3.5 text-[12.5px] font-medium text-ink-soft hover:bg-soft"
+                  >
+                    Done
+                  </button>
+                </div>
+              )}
             </div>
           ) : null}
         </div>

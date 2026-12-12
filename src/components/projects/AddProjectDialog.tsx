@@ -1,5 +1,5 @@
 import { Sparkles, X } from 'lucide-react'
-import { useRef, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Project, ProjectDraft, ProjectStatus } from '../../data/projects/types'
 import { aiEnabled, rewriteText } from '../../lib/ai/client'
 import { addDays, toISODate } from '../../lib/date'
@@ -8,7 +8,9 @@ import {
   projectStatusMeta,
   resolveProjectHex,
 } from '../../lib/projects/meta'
+import { canManageOrganization } from '../../lib/projects/shared'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { useAuth } from '../../store/auth-context'
 import { useClock } from '../../store/clock-context'
 import { useProjects } from '../../store/projects-context'
 import { useToast } from '../../store/toast-context'
@@ -29,7 +31,12 @@ export function AddProjectDialog({
   onSave: (draft: ProjectDraft) => void
 }) {
   const { todayDate } = useClock()
+  const { user, isSuperAdmin } = useAuth()
   const { organizations, selectedOrgId } = useProjects()
+  const manageableOrgs = useMemo(
+    () => organizations.filter((org) => canManageOrganization(org, user?.email, isSuperAdmin)),
+    [organizations, user?.email, isSuperAdmin],
+  )
   const { notify } = useToast()
   const [name, setName] = useState(project?.name ?? '')
   const [description, setDescription] = useState(project?.description === 'No description yet.' ? '' : (project?.description ?? ''))
@@ -168,7 +175,7 @@ export function AddProjectDialog({
             />
           </div>
 
-          {organizations.length > 0 ? (
+          {manageableOrgs.length > 0 ? (
             <div>
               <label htmlFor="project-org" className="block text-[11.5px] font-medium text-ink-soft">
                 Organization
@@ -180,7 +187,7 @@ export function AddProjectDialog({
                 className={fieldClass}
               >
                 <option value="">No organization</option>
-                {organizations.map((org) => (
+                {manageableOrgs.map((org) => (
                   <option key={org.id} value={org.id}>
                     {org.name}
                   </option>

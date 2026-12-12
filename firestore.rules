@@ -60,13 +60,28 @@ service cloud.firestore {
     }
 
     match /organizations/{orgId} {
-      allow read: if isFullUser()
-        || (signedIn() && me() in resource.data.memberEmails);
-      allow create, update, delete: if isFullUser();
+      allow read: if isSuperAdmin()
+        || (signedIn() && (
+          me() == resource.data.ownerEmail
+          || me() in resource.data.memberEmails
+          || ('adminEmails' in resource.data && me() in resource.data.adminEmails)
+        ));
+      allow create: if isSuperAdmin()
+        || (isFullUser()
+          && request.resource.data.ownerEmail == me()
+          && (!('adminEmails' in request.resource.data) || request.resource.data.adminEmails == [me()]));
+      allow update: if isSuperAdmin()
+        || (isFullUser()
+          && (me() == resource.data.ownerEmail
+            || ('adminEmails' in resource.data && me() in resource.data.adminEmails))
+          && request.resource.data.ownerEmail == resource.data.ownerEmail
+          && request.resource.data.get('adminEmails', []) == resource.data.get('adminEmails', []));
+      allow delete: if isSuperAdmin()
+        || (isFullUser() && me() == resource.data.ownerEmail);
     }
 
     match /projects/{projectId} {
-      allow read: if signedIn() && me() in resource.data.participants;
+      allow read: if isSuperAdmin() || (signedIn() && me() in resource.data.participants);
 
       // A new project always starts with the owner only.
       allow create: if isFullUser()

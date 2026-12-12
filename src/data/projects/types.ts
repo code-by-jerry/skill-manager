@@ -24,6 +24,8 @@ export interface Organization {
   name: string
   description?: string
   ownerEmail: string
+  /** Admins assigned to manage this organization (includes ownerEmail). */
+  adminEmails?: string[]
   members: OrganizationMember[]
   memberEmails: string[]
   createdAt: string
@@ -33,6 +35,7 @@ export interface Organization {
 export interface OrganizationDraft {
   name: string
   description?: string
+  adminEmails?: string[]
 }
 
 export interface Project {

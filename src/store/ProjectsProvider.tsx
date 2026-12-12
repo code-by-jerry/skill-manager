@@ -62,7 +62,7 @@ const closedComposer: TaskComposerState = {
 }
 
 export function ProjectsProvider({ children }: { children: ReactNode }) {
-  const { user, isFullUser } = useAuth()
+  const { user, isFullUser, isSuperAdmin } = useAuth()
   const { today } = useClock()
   const money = useOptionalMoney()
   const entries = useMemo(() => money?.entries ?? [], [money?.entries])
@@ -75,6 +75,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const [projects, setProjects] = useState<Project[]>([])
   const [organizations, setOrganizations] = useState<Organization[]>([])
   const [selectedOrgId, setSelectedOrgId] = useState<string>('all')
+  const [meMode, setMeMode] = useState(false)
   const [workspaceAdmins, setWorkspaceAdmins] = useState<WorkspaceAdmin[]>([])
   const [approvedEmails, setApprovedEmails] = useState<string[]>([])
   const [pendingCreateIds, setPendingCreateIds] = useState<string[]>([])
@@ -110,31 +111,6 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!uid) return
-    const unsubscribeOrgs = projectsApi.organizations.subscribe(
-      isFullUser,
-      (loaded) => setOrganizations(loaded),
-      () => {},
-    )
-    if (!isFullUser) {
-      return () => unsubscribeOrgs()
-    }
-    const unsubscribeAdmins = adminsApi.subscribe(
-      (loaded) => setWorkspaceAdmins(loaded),
-      () => {},
-    )
-    const unsubscribeApproved = projectsApi.approvedUsers.subscribe(
-      (loaded) => setApprovedEmails(loaded),
-      () => {},
-    )
-    return () => {
-      unsubscribeOrgs()
-      unsubscribeAdmins()
-      unsubscribeApproved()
-    }
-  }, [uid, isFullUser, retryKey])
-
-  useEffect(() => {
-    if (!uid) return
 
     const unsubscribeProjects = projectsApi.projects.subscribe(
       (loaded) => {
@@ -144,17 +120,18 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       () => {
         setProjectsStatus('error')
       },
+      isSuperAdmin,
     )
 
     return () => {
       unsubscribeProjects()
     }
-  }, [uid, retryKey])
+  }, [uid, isSuperAdmin, retryKey])
 
   useEffect(() => {
     if (!uid) return
     const unsubscribeOrgs = projectsApi.organizations.subscribe(
-      isFullUser,
+      isSuperAdmin,
       (loaded) => setOrganizations(loaded),
       () => {},
     )
@@ -174,7 +151,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       unsubscribeAdmins()
       unsubscribeApproved()
     }
-  }, [uid, isFullUser, retryKey])
+  }, [uid, isFullUser, isSuperAdmin, retryKey])
 
   useEffect(() => {
     if (!uid) return
@@ -916,13 +893,27 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       }
 
       const nowIso = new Date().toISOString()
+      const adminSet = new Set<string>([userEmail])
+      if (isSuperAdmin && draft.adminEmails) {
+        for (const e of draft.adminEmails) {
+          const normalized = normalizeEmail(e)
+          if (normalized) adminSet.add(normalized)
+        }
+      }
+      const adminEmails = [...adminSet]
+      const members: OrganizationMember[] = adminEmails.map((email) => ({
+        email,
+        ...(email === userEmail && userName ? { name: userName } : {}),
+        defaultCapacityHours: 40,
+      }))
       const created: Organization = {
         id,
         name,
         ...(draft.description?.trim() ? { description: draft.description.trim() } : {}),
         ownerEmail: userEmail,
-        members: [{ email: userEmail, ...(userName ? { name: userName } : {}), defaultCapacityHours: 40 }],
-        memberEmails: [userEmail],
+        adminEmails,
+        members,
+        memberEmails: adminEmails,
         createdAt: nowIso,
         updatedAt: nowIso,
       }
@@ -937,7 +928,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         return null
       }
     },
-    [organizations, userEmail, userName, notify],
+    [organizations, userEmail, userName, isSuperAdmin, notify],
   )
 
   const updateOrganization = useCallback<ProjectsContextValue['updateOrganization']>(
@@ -1008,6 +999,47 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       }
     },
     [organizations, notify],
+  )
+
+  const updateOrganizationAdmins = useCallback<ProjectsContextValue['updateOrganizationAdmins']>(
+    async (orgId: string, rawAdmins: string[]) => {
+      if (!isSuperAdmin) return false
+      const previous = organizations.find((o) => o.id === orgId)
+      if (!previous) return false
+
+      const adminSet = new Set<string>([normalizeEmail(previous.ownerEmail)])
+      for (const e of rawAdmins) {
+        const normalized = normalizeEmail(e)
+        if (normalized) adminSet.add(normalized)
+      }
+      const nextAdmins = [...adminSet]
+
+      const existingMembers = new Map(previous.members.map((m) => [normalizeEmail(m.email), m]))
+      for (const adminEmail of nextAdmins) {
+        if (!existingMembers.has(adminEmail)) {
+          existingMembers.set(adminEmail, { email: adminEmail, defaultCapacityHours: 40 })
+        }
+      }
+      const nextMembers = [...existingMembers.values()]
+      const updated: Organization = {
+        ...previous,
+        adminEmails: nextAdmins,
+        members: nextMembers,
+        memberEmails: nextMembers.map((m) => m.email),
+        updatedAt: new Date().toISOString(),
+      }
+
+      setOrganizations((current) => current.map((o) => (o.id === orgId ? updated : o)))
+      try {
+        await projectsApi.organizations.save(updated)
+        return true
+      } catch {
+        setOrganizations((current) => current.map((o) => (o.id === orgId ? previous : o)))
+        notify('Could not update organization admins.', 'error')
+        return false
+      }
+    },
+    [isSuperAdmin, organizations, notify],
   )
 
   const deleteOrganization = useCallback<ProjectsContextValue['deleteOrganization']>(
@@ -1089,6 +1121,8 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       organizations,
       selectedOrgId,
       setSelectedOrgId,
+      meMode,
+      setMeMode,
       knownUsers,
       tasks,
       entries,
@@ -1109,6 +1143,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       addOrganization,
       updateOrganization,
       updateOrganizationMembers,
+      updateOrganizationAdmins,
       deleteOrganization,
       archiveProject,
       restoreProject,
@@ -1126,6 +1161,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       projects,
       organizations,
       selectedOrgId,
+      meMode,
       knownUsers,
       tasks,
       entries,
@@ -1146,6 +1182,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       addOrganization,
       updateOrganization,
       updateOrganizationMembers,
+      updateOrganizationAdmins,
       deleteOrganization,
       archiveProject,
       restoreProject,

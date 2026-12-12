@@ -179,13 +179,16 @@ export const projectsApi = {
     subscribe(
       onChange: (projects: Project[]) => void,
       onError: (error: Error) => void,
+      isSuperAdmin = false,
     ): Unsubscribe {
       const { email } = requireAuthContext()
-      const projectsQuery = query(
-        sharedProjectsCollection(),
-        where('participants', 'array-contains', email),
-        limit(PROJECT_LIST_LIMIT),
-      )
+      const projectsQuery = isSuperAdmin
+        ? query(sharedProjectsCollection(), limit(PROJECT_LIST_LIMIT))
+        : query(
+            sharedProjectsCollection(),
+            where('participants', 'array-contains', email),
+            limit(PROJECT_LIST_LIMIT),
+          )
 
       return onSnapshot(
         projectsQuery,
@@ -907,12 +910,12 @@ export const projectsApi = {
 
   organizations: {
     subscribe(
-      isFullUser: boolean,
+      isSuperAdmin: boolean,
       onChange: (orgs: Organization[]) => void,
       onError?: (error: Error) => void,
     ): Unsubscribe {
       const { email } = requireAuthContext()
-      const orgQuery = isFullUser
+      const orgQuery = isSuperAdmin
         ? query(organizationsCollection(), limit(50))
         : query(
             organizationsCollection(),
@@ -926,11 +929,18 @@ export const projectsApi = {
           const list = snapshot.docs
             .map((item) => {
               const raw = item.data() as Partial<Organization>
+              const ownerEmail = typeof raw.ownerEmail === 'string' ? normalizeEmail(raw.ownerEmail) : ''
+              const adminEmails = Array.isArray(raw.adminEmails)
+                ? raw.adminEmails.map((e) => normalizeEmail(String(e))).filter(Boolean)
+                : ownerEmail
+                  ? [ownerEmail]
+                  : []
               return {
                 id: item.id,
                 name: typeof raw.name === 'string' ? raw.name : 'Organization',
                 description: typeof raw.description === 'string' ? raw.description : undefined,
-                ownerEmail: typeof raw.ownerEmail === 'string' ? normalizeEmail(raw.ownerEmail) : '',
+                ownerEmail,
+                adminEmails,
                 members: Array.isArray(raw.members) ? raw.members : [],
                 memberEmails: Array.isArray(raw.memberEmails) ? raw.memberEmails : [],
                 createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',

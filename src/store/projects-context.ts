@@ -41,6 +41,8 @@ export interface ProjectsContextValue {
   organizations: Organization[]
   selectedOrgId: string
   setSelectedOrgId: (orgId: string) => void
+  meMode: boolean
+  setMeMode: (enabled: boolean) => void
   knownUsers: KnownDirectoryUser[]
   tasks: ProjectTask[]
   /** Read-only money entries, so projects can show linked spend. */
@@ -62,6 +64,7 @@ export interface ProjectsContextValue {
   addOrganization: (draft: OrganizationDraft) => Promise<Organization | null>
   updateOrganization: (orgId: string, draft: OrganizationDraft) => Promise<boolean>
   updateOrganizationMembers: (orgId: string, members: OrganizationMember[]) => Promise<boolean>
+  updateOrganizationAdmins: (orgId: string, adminEmails: string[]) => Promise<boolean>
   deleteOrganization: (orgId: string) => Promise<boolean>
   archiveProject: (projectId: string) => void
   restoreProject: (projectId: string) => void

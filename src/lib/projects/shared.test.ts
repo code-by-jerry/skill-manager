@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { LegacyProject, LegacyProjectTask, Project } from '../../data/projects/types'
 import {
   buildProjectMigrationPlan,
+  canAccessOrganization,
   canDeleteActivityComment,
   canDeleteProjectTask,
+  canManageOrganization,
   deriveRoleArrays,
   formatTaskCode,
   generateProjectKey,
@@ -322,6 +324,22 @@ describe('team role permissions & validation', () => {
         isTargetFullUser: false,
       }).ok,
     ).toBe(false)
+  })
+
+  it('scopes organization management to super admin, org owner, or assigned admins', () => {
+    const org = {
+      ownerEmail: 'admin1@example.com',
+      adminEmails: ['admin1@example.com', 'admin2@example.com'],
+      memberEmails: ['admin1@example.com', 'admin2@example.com', 'ext@example.com'],
+    }
+    expect(canManageOrganization(org, 'super@example.com', true)).toBe(true)
+    expect(canManageOrganization(org, 'admin1@example.com', false)).toBe(true)
+    expect(canManageOrganization(org, 'admin2@example.com', false)).toBe(true)
+    expect(canManageOrganization(org, 'otheradmin@example.com', false)).toBe(false)
+    expect(canManageOrganization(org, 'ext@example.com', false)).toBe(false)
+
+    expect(canAccessOrganization(org, 'ext@example.com', false)).toBe(true)
+    expect(canAccessOrganization(org, 'otheradmin@example.com', false)).toBe(false)
   })
 })
 

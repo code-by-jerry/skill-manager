@@ -1,6 +1,7 @@
 import type {
   LegacyProject,
   LegacyProjectTask,
+  Organization,
   Project,
   ProjectTask,
   TeamMember,
@@ -130,6 +131,44 @@ export function isOwnedProject(
   uid: string | null | undefined,
 ): boolean {
   return Boolean(uid && project && project.ownerUid === uid)
+}
+
+export function getOrganizationAdmins(
+  org: Pick<Organization, 'ownerEmail' | 'adminEmails'> | undefined,
+): string[] {
+  if (!org) return []
+  const set = new Set<string>()
+  const owner = normalizeEmail(org.ownerEmail)
+  if (owner) set.add(owner)
+  for (const email of org.adminEmails ?? []) {
+    const normalized = normalizeEmail(email)
+    if (normalized) set.add(normalized)
+  }
+  return [...set]
+}
+
+export function canManageOrganization(
+  org: Pick<Organization, 'ownerEmail' | 'adminEmails'> | undefined,
+  email: string | null | undefined,
+  isSuperAdmin: boolean,
+): boolean {
+  if (!org) return false
+  if (isSuperAdmin) return true
+  const normalized = email ? normalizeEmail(email) : ''
+  if (!normalized) return false
+  return getOrganizationAdmins(org).includes(normalized)
+}
+
+export function canAccessOrganization(
+  org: Pick<Organization, 'ownerEmail' | 'adminEmails' | 'memberEmails'> | undefined,
+  email: string | null | undefined,
+  isSuperAdmin: boolean,
+): boolean {
+  if (!org) return false
+  if (canManageOrganization(org, email, isSuperAdmin)) return true
+  const normalized = email ? normalizeEmail(email) : ''
+  if (!normalized) return false
+  return org.memberEmails.map(normalizeEmail).includes(normalized)
 }
 
 export const MAX_PROJECT_TEAM_SIZE = 25
