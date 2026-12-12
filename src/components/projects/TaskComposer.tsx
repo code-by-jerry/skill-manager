@@ -1,4 +1,4 @@
-import { Plus, Trash2, X } from 'lucide-react'
+import { Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type {
   Project,
@@ -8,6 +8,12 @@ import type {
   TaskPriority,
   TaskStatus,
 } from '../../data/projects/types'
+import {
+  aiEnabled,
+  parseQuickTask,
+  rewriteText,
+  suggestSubtasks,
+} from '../../lib/ai/client'
 import { cn } from '../../lib/cn'
 import { formatDuration } from '../../lib/format'
 import { taskColumns, taskPriorityMeta, taskStatusMeta } from '../../lib/projects/meta'
@@ -20,6 +26,7 @@ import {
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { ModalPortal } from '../ui/modal-portal'
 import { useAuth } from '../../store/auth-context'
+import { useClock } from '../../store/clock-context'
 import { useProjects } from '../../store/projects-context'
 import { useOptionalStudy } from '../../store/study-context'
 import { useToast } from '../../store/toast-context'
@@ -86,6 +93,7 @@ function buildInitialDraft(
 
 function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
   const { user } = useAuth()
+  const { today } = useClock()
   const { composer, projects, closeComposer, saveTask, deleteTask } = useProjects()
   const study = useOptionalStudy()
   const dashboard = study?.dashboard ?? null
@@ -125,6 +133,8 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
   const [saving, setSaving] = useState(false)
   const [subtaskTitle, setSubtaskTitle] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [aiQuickInput, setAiQuickInput] = useState('')
+  const [aiBusy, setAiBusy] = useState<'quick' | 'subtasks' | 'rewrite' | null>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -302,6 +312,100 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
           ) : (
             <form ref={formRef} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
               <div className="flex-1 overflow-y-auto px-5 py-4">
+                {!editing && aiEnabled ? (
+                  <div className="mb-3.5 rounded-xl border border-line bg-canvas/50 p-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <Sparkles className="size-3.5 shrink-0 text-accent" strokeWidth={2} aria-hidden="true" />
+                      <input
+                        type="text"
+                        value={aiQuickInput}
+                        onChange={(event) => setAiQuickInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' && aiQuickInput.trim() && !aiBusy) {
+                            event.preventDefault()
+                            setAiBusy('quick')
+                            const activeList = projects
+                              .filter((p) => !p.archived)
+                              .map((p) => ({ id: p.id, name: p.name }))
+                            void parseQuickTask(aiQuickInput, today, activeList).then((res) => {
+                              setAiBusy(null)
+                              if (!res.ok) {
+                                notify(res.error, 'error')
+                                return
+                              }
+                              const parsed = res.data
+                              patch({
+                                title: parsed.title,
+                                notes: parsed.notes || draft.notes,
+                                priority: parsed.priority,
+                                dueDate: parsed.dueDate,
+                                projectId: parsed.projectId || draft.projectId,
+                                estimateMinutes: parsed.estimateMinutes,
+                                subtasks:
+                                  parsed.subtasks.length > 0
+                                    ? parsed.subtasks.map((title, idx) => ({
+                                        id: `ai-${Date.now()}-${idx}`,
+                                        title,
+                                        done: false,
+                                      }))
+                                    : draft.subtasks,
+                              })
+                              if (parsed.estimateMinutes) {
+                                setEstimateText(formatDuration(parsed.estimateMinutes))
+                              }
+                              setAiQuickInput('')
+                            })
+                          }
+                        }}
+                        placeholder="Quick fill: e.g. Fix login bug high priority due Friday"
+                        aria-label="Quick fill task with AI"
+                        className="min-w-0 flex-1 bg-transparent text-[16px] text-ink placeholder:text-muted/75 focus:outline-none sm:text-[12px]"
+                      />
+                      <button
+                        type="button"
+                        disabled={!aiQuickInput.trim() || Boolean(aiBusy)}
+                        onClick={() => {
+                          setAiBusy('quick')
+                          const activeList = projects
+                            .filter((p) => !p.archived)
+                            .map((p) => ({ id: p.id, name: p.name }))
+                          void parseQuickTask(aiQuickInput, today, activeList).then((res) => {
+                            setAiBusy(null)
+                            if (!res.ok) {
+                              notify(res.error, 'error')
+                              return
+                            }
+                            const parsed = res.data
+                            patch({
+                              title: parsed.title,
+                              notes: parsed.notes || draft.notes,
+                              priority: parsed.priority,
+                              dueDate: parsed.dueDate,
+                              projectId: parsed.projectId || draft.projectId,
+                              estimateMinutes: parsed.estimateMinutes,
+                              subtasks:
+                                parsed.subtasks.length > 0
+                                  ? parsed.subtasks.map((title, idx) => ({
+                                      id: `ai-${Date.now()}-${idx}`,
+                                      title,
+                                      done: false,
+                                    }))
+                                  : draft.subtasks,
+                            })
+                            if (parsed.estimateMinutes) {
+                              setEstimateText(formatDuration(parsed.estimateMinutes))
+                            }
+                            setAiQuickInput('')
+                          })
+                        }}
+                        className="inline-flex h-7 shrink-0 items-center rounded-lg bg-accent-soft px-2 text-[11px] font-medium text-accent-ink transition-colors hover:opacity-90 disabled:opacity-40"
+                      >
+                        {aiBusy === 'quick' ? 'Filling…' : 'Fill'}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
                 <Field label="Task" htmlFor="task-title">
                   <input
                     id="task-title"
@@ -525,9 +629,37 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
               <div className="mt-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="block text-[11.5px] font-medium text-ink-soft">Subtasks</span>
-                  <span className="text-[10.5px] text-muted">
-                    {draft.subtasks.filter((subtask) => subtask.done).length} of {draft.subtasks.length} done
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {aiEnabled && draft.title.trim() ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(aiBusy)}
+                        onClick={() => {
+                          setAiBusy('subtasks')
+                          void suggestSubtasks(draft.title, draft.notes).then((res) => {
+                            setAiBusy(null)
+                            if (!res.ok) {
+                              notify(res.error, 'error')
+                              return
+                            }
+                            const added: Subtask[] = res.data.map((title, index) => ({
+                              id: `ai-${Date.now()}-${index}`,
+                              title,
+                              done: false,
+                            }))
+                            patch({ subtasks: [...draft.subtasks, ...added] })
+                          })
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-accent-ink transition-colors hover:bg-accent-soft disabled:opacity-50"
+                      >
+                        <Sparkles className="size-3" strokeWidth={2} aria-hidden="true" />
+                        {aiBusy === 'subtasks' ? 'Suggesting…' : 'Suggest'}
+                      </button>
+                    ) : null}
+                    <span className="text-[10.5px] text-muted">
+                      {draft.subtasks.filter((subtask) => subtask.done).length} of {draft.subtasks.length} done
+                    </span>
+                  </div>
                 </div>
 
                 {draft.subtasks.length > 0 ? (
@@ -597,16 +729,40 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
               </div>
 
               <div className="mt-3.5">
-                <Field label="Notes" htmlFor="task-notes">
-                  <textarea
-                    id="task-notes"
-                    rows={3}
-                    value={draft.notes}
-                    onChange={(event) => patch({ notes: event.target.value })}
-                    placeholder="Anything worth remembering later."
-                    className={cn(fieldClass, 'resize-none leading-relaxed')}
-                  />
-                </Field>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="task-notes" className="block text-[11.5px] font-medium text-ink-soft">
+                    Notes
+                  </label>
+                  {aiEnabled && draft.notes.trim() ? (
+                    <button
+                      type="button"
+                      disabled={Boolean(aiBusy)}
+                      onClick={() => {
+                        setAiBusy('rewrite')
+                        void rewriteText(draft.notes, 'task notes').then((res) => {
+                          setAiBusy(null)
+                          if (res.ok) {
+                            patch({ notes: res.data })
+                          } else {
+                            notify(res.error, 'error')
+                          }
+                        })
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-accent-ink transition-colors hover:bg-accent-soft disabled:opacity-50"
+                    >
+                      <Sparkles className="size-3" strokeWidth={2} aria-hidden="true" />
+                      {aiBusy === 'rewrite' ? 'Rewriting…' : 'Rewrite'}
+                    </button>
+                  ) : null}
+                </div>
+                <textarea
+                  id="task-notes"
+                  rows={3}
+                  value={draft.notes}
+                  onChange={(event) => patch({ notes: event.target.value })}
+                  placeholder="Anything worth remembering later."
+                  className={cn(fieldClass, 'resize-none leading-relaxed')}
+                />
               </div>
             </div>
 

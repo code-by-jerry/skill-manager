@@ -1,6 +1,7 @@
-import { X } from 'lucide-react'
+import { Sparkles, X } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import type { Project, ProjectDraft, ProjectStatus } from '../../data/projects/types'
+import { aiEnabled, rewriteText } from '../../lib/ai/client'
 import { addDays, toISODate } from '../../lib/date'
 import {
   isHexColor,
@@ -8,8 +9,9 @@ import {
   resolveProjectHex,
 } from '../../lib/projects/meta'
 import { useDialogFocus } from '../../lib/useDialogFocus'
-import { ModalPortal } from '../ui/modal-portal'
 import { useClock } from '../../store/clock-context'
+import { useToast } from '../../store/toast-context'
+import { ModalPortal } from '../ui/modal-portal'
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[16px] sm:text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
@@ -26,6 +28,7 @@ export function AddProjectDialog({
   onSave: (draft: ProjectDraft) => void
 }) {
   const { todayDate } = useClock()
+  const { notify } = useToast()
   const [name, setName] = useState(project?.name ?? '')
   const [description, setDescription] = useState(project?.description === 'No description yet.' ? '' : (project?.description ?? ''))
   const [color, setColor] = useState<string>(() => resolveProjectHex(project?.color))
@@ -34,6 +37,7 @@ export function AddProjectDialog({
   const [dueDate, setDueDate] = useState(
     project ? (project.dueDate ?? '') : toISODate(addDays(todayDate, 30)),
   )
+  const [rewriting, setRewriting] = useState(false)
   const [error, setError] = useState('')
   const dialogRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -123,9 +127,32 @@ export function AddProjectDialog({
           </div>
 
           <div>
-            <label htmlFor="project-description" className="block text-[11.5px] font-medium text-ink-soft">
-              One line about it
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="project-description" className="block text-[11.5px] font-medium text-ink-soft">
+                One line about it
+              </label>
+              {aiEnabled && description.trim() ? (
+                <button
+                  type="button"
+                  disabled={rewriting}
+                  onClick={() => {
+                    setRewriting(true)
+                    void rewriteText(description, 'project description').then((res) => {
+                      setRewriting(false)
+                      if (res.ok) {
+                        setDescription(res.data)
+                      } else {
+                        notify(res.error, 'error')
+                      }
+                    })
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-accent-ink transition-colors hover:bg-accent-soft disabled:opacity-50"
+                >
+                  <Sparkles className="size-3" strokeWidth={2} aria-hidden="true" />
+                  {rewriting ? 'Rewriting…' : 'Rewrite'}
+                </button>
+              ) : null}
+            </div>
             <input
               id="project-description"
               value={description}

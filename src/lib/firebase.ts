@@ -60,4 +60,13 @@ if (firebaseReady) {
       })
 }
 
+export async function getCurrentUserIdToken(): Promise<string | null> {
+  if (!auth?.currentUser) return null
+  try {
+    return await auth.currentUser.getIdToken()
+  } catch {
+    return null
+  }
+}
+
 export { app, auth, db }

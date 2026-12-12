@@ -1,11 +1,14 @@
-import { Home, LogOut, Settings } from 'lucide-react'
+import { Home, LogOut, Settings, Sparkles } from 'lucide-react'
+import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
+import { aiEnabled } from '../../lib/ai/client'
 import { cn } from '../../lib/cn'
 import { activeModuleForPath, moduleById, modules } from '../../lib/modules'
 import { isProjectManager } from '../../lib/projects/shared'
 import { useAuth } from '../../store/auth-context'
 import { useProjects } from '../../store/projects-context'
 import { useOptionalStudy } from '../../store/study-context'
+import { JamAiSheet } from '../ai/JamAiSheet'
 import { Skeleton } from '../ui/skeleton'
 import { AppSwitcher } from './AppSwitcher'
 import { ThemeToggle } from './ThemeToggle'
@@ -23,6 +26,7 @@ export function Sidebar() {
   const study = useOptionalStudy()
   const { projects, inboxUnreadCount } = useProjects()
   const { user, isFullUser, signOut } = useAuth()
+  const [jamOpen, setJamOpen] = useState(false)
   const { pathname } = useLocation()
   const activeModule = isFullUser ? activeModuleForPath(pathname) : moduleById('projects')
   const profile = study?.dashboard?.profile
@@ -162,6 +166,20 @@ export function Sidebar() {
       </div>
 
       <div className="px-3 pb-4 pt-2">
+        {aiEnabled && isFullUser ? (
+          <button
+            type="button"
+            onClick={() => setJamOpen(true)}
+            className="mb-1.5 flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-[13.5px] font-medium text-ink transition-colors duration-200 hover:border-line-strong hover:bg-soft/60"
+          >
+            <Sparkles className="size-[17px] text-accent" strokeWidth={1.9} aria-hidden="true" />
+            <span className="flex-1 text-left">JamAI</span>
+            <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink">
+              Beta
+            </span>
+          </button>
+        ) : null}
+
         <NavLink to="/settings" className={({ isActive }) => navLinkClass(isActive)}>
           {({ isActive }) => (
             <>
@@ -217,6 +235,7 @@ export function Sidebar() {
           )}
         </div>
       </div>
+      <JamAiSheet open={jamOpen} onClose={() => setJamOpen(false)} />
     </aside>
   )
 }

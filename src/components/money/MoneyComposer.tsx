@@ -1,4 +1,4 @@
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type {
   MoneyDirection,
@@ -8,6 +8,7 @@ import type {
   MoneyMethod,
   SpendCategory,
 } from '../../data/money/types'
+import { aiEnabled, parseQuickMoney } from '../../lib/ai/client'
 import { cn } from '../../lib/cn'
 import { orderedKinds } from '../../lib/money/aggregate'
 import { formatMoney } from '../../lib/money/format'
@@ -103,6 +104,8 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
     buildInitialDraft(editing, today, composer.date, composer.direction, composer.kind),
   )
   const [error, setError] = useState('')
+  const [aiInput, setAiInput] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
   const [expanded, setExpanded] = useState(() => Boolean(editing) || !composer.date)
   const amountRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -212,6 +215,66 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
 
         <form ref={formRef} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="flex-1 overflow-y-auto px-5 py-4">
+            {!editing && aiEnabled ? (
+              <div className="mb-3.5 rounded-xl border border-line bg-canvas/50 p-2.5">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="size-3.5 shrink-0 text-accent" strokeWidth={2} aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={aiInput}
+                    onChange={(event) => setAiInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && aiInput.trim() && !aiBusy) {
+                        event.preventDefault()
+                        setAiBusy(true)
+                        void parseQuickMoney(
+                          aiInput,
+                          today,
+                          selectableProjects.map((p) => ({ id: p.id, name: p.name })),
+                        ).then((res) => {
+                          setAiBusy(false)
+                          if (!res.ok) {
+                            notify(res.error, 'error')
+                            return
+                          }
+                          patch(res.data)
+                          setExpanded(true)
+                          setAiInput('')
+                        })
+                      }
+                    }}
+                    placeholder="Quick fill: e.g. 180 coffee via upi"
+                    aria-label="Quick fill money entry with AI"
+                    className="min-w-0 flex-1 bg-transparent text-[16px] text-ink placeholder:text-muted/75 focus:outline-none sm:text-[12px]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!aiInput.trim() || aiBusy}
+                    onClick={() => {
+                      setAiBusy(true)
+                      void parseQuickMoney(
+                        aiInput,
+                        today,
+                        selectableProjects.map((p) => ({ id: p.id, name: p.name })),
+                      ).then((res) => {
+                        setAiBusy(false)
+                        if (!res.ok) {
+                          notify(res.error, 'error')
+                          return
+                        }
+                        patch(res.data)
+                        setExpanded(true)
+                        setAiInput('')
+                      })
+                    }}
+                    className="inline-flex h-7 shrink-0 items-center rounded-lg bg-accent-soft px-2 text-[11px] font-medium text-accent-ink transition-colors hover:opacity-90 disabled:opacity-40"
+                  >
+                    {aiBusy ? 'Filling…' : 'Fill'}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
             <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-canvas/50 p-1">
               {(['in', 'out'] as MoneyDirection[]).map((direction) => (
                 <button

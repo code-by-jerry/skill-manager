@@ -1,7 +1,10 @@
-import { ArrowLeft, LogOut, Settings } from 'lucide-react'
+import { ArrowLeft, LogOut, Settings, Sparkles } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { aiEnabled } from '../../lib/ai/client'
 import { activeModuleForPath, modules } from '../../lib/modules'
 import { useAuth } from '../../store/auth-context'
+import { JamAiSheet } from '../ai/JamAiSheet'
 import { AppSwitcher } from './AppSwitcher'
 import { ThemeToggle } from './ThemeToggle'
 import { UserAvatar } from './UserAvatar'
@@ -25,6 +28,7 @@ export function MobileHeader() {
   const { user, isFullUser, signOut } = useAuth()
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  const [jamOpen, setJamOpen] = useState(false)
   const activeModule = activeModuleForPath(pathname)
   const isSubRoute = !TOP_LEVEL_PATHS.has(pathname)
   const routeTitle = isSubRoute ? titleForPath(pathname) : null
@@ -82,6 +86,16 @@ export function MobileHeader() {
       </div>
 
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+        {aiEnabled && isFullUser ? (
+          <button
+            type="button"
+            onClick={() => setJamOpen(true)}
+            aria-label="Open JamAI"
+            className="grid size-8 shrink-0 place-items-center rounded-xl border border-line bg-surface text-accent transition-colors hover:bg-accent-soft active:scale-95"
+          >
+            <Sparkles className="size-4" strokeWidth={2} aria-hidden="true" />
+          </button>
+        ) : null}
         <ThemeToggle />
         <Link
           to="/settings"
@@ -116,6 +130,7 @@ export function MobileHeader() {
           </div>
         ) : null}
       </div>
+      <JamAiSheet open={jamOpen} onClose={() => setJamOpen(false)} />
     </header>
   )
 }
