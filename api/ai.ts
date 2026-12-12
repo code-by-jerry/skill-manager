@@ -156,7 +156,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return
   }
 
-  const groqKey = process.env.GROQ_API_KEY?.trim()
+  const groqKey = process.env.GROQ_API_KEY?.trim().replace(/^["']|["']$/g, '')
   if (!groqKey) {
     sendJson(res, 503, { error: 'AI is not configured on the server.' })
     return
@@ -213,10 +213,20 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     })
 
     if (!groqRes.ok) {
+      const errJson = (await groqRes.json().catch(() => null)) as {
+        error?: { message?: string }
+      } | null
+      const errMessage = errJson?.error?.message?.trim()
+      console.error('[api/ai] Groq error:', groqRes.status, errMessage ?? '')
+
       const status = groqRes.status === 429 ? 429 : 502
-      sendJson(res, status, {
-        error: status === 429 ? 'AI rate limit reached. Try again in a moment.' : 'AI service unavailable.',
-      })
+      const message =
+        groqRes.status === 429
+          ? 'AI rate limit reached. Try again in a moment.'
+          : groqRes.status === 401
+            ? 'Groq API key was rejected. Check GROQ_API_KEY.'
+            : errMessage || 'AI service unavailable.'
+      sendJson(res, status, { error: message })
       return
     }
 
