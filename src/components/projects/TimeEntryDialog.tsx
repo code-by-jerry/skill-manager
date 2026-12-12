@@ -3,10 +3,13 @@ import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { isPermissionDeniedError, projectsApi } from '../../data/projects/repository'
 import type { Project, ProjectTask, ProjectTimeEntry } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
-import { formatDuration } from '../../lib/format'
+import { formatDueDate, formatDuration } from '../../lib/format'
+import { taskStatusMeta } from '../../lib/projects/meta'
+import { normalizeEmail } from '../../lib/projects/shared'
 import { parseTimeDurationInput } from '../../lib/projects/time-utils'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { ModalPortal } from '../ui/modal-portal'
+import { useAuth } from '../../store/auth-context'
 import { useClock } from '../../store/clock-context'
 import { useToast } from '../../store/toast-context'
 
@@ -28,15 +31,34 @@ export function TimeEntryDialog({
   defaultDate?: string
   onClose: () => void
 }) {
+  const { user } = useAuth()
   const { today } = useClock()
   const { notify } = useToast()
+  const myEmail = user?.email ? normalizeEmail(user.email) : ''
+  const [includeAllTasks, setIncludeAllTasks] = useState(false)
 
   const activeTaskOptions = useMemo(() => {
     const projMap = new Map(projects.map((p) => [p.id, p]))
-    return tasks.filter(
-      (task) => !projMap.get(task.projectId)?.archived || task.id === editing?.taskId,
-    )
-  }, [projects, tasks, editing?.taskId])
+    return tasks
+      .filter((task) => {
+        if (task.id === editing?.taskId || task.id === defaultTaskId) return true
+        const project = projMap.get(task.projectId)
+        if (!project || project.archived) return false
+        if (myEmail && !project.participants.map(normalizeEmail).includes(myEmail)) return false
+        if (!includeAllTasks) {
+          if (project.status !== 'active') return false
+          if (task.status === 'done') return false
+          if (!task.assigneeEmail || normalizeEmail(task.assigneeEmail) !== myEmail) return false
+        }
+        return true
+      })
+      .sort((a, b) => {
+        if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate)
+        if (a.dueDate) return -1
+        if (b.dueDate) return 1
+        return a.code.localeCompare(b.code)
+      })
+  }, [projects, tasks, editing?.taskId, defaultTaskId, myEmail, includeAllTasks])
 
   const initialTaskId =
     editing?.taskId || defaultTaskId || activeTaskOptions[0]?.id || ''
@@ -161,12 +183,48 @@ export function TimeEntryDialog({
               onChange={(event) => setTaskId(event.target.value)}
               className={cn(fieldClass, (editing || defaultTaskId) && 'cursor-not-allowed opacity-75')}
             >
+              {activeTaskOptions.length === 0 ? (
+                <option value="">No active assigned tasks</option>
+              ) : null}
               {activeTaskOptions.map((task) => (
                 <option key={task.id} value={task.id}>
-                  {task.code ? `${task.code} — ` : ''}{task.title}
+                  {task.code ? `${task.code} — ` : ''}
+                  {task.title} · {taskStatusMeta[task.status].label}
+                  {task.dueDate ? ` · Due ${formatDueDate(task.dueDate)}` : ''}
                 </option>
               ))}
             </select>
+            {!editing && !defaultTaskId ? (
+              <div className="mt-2 space-y-1.5">
+                <p className="text-[11px] leading-snug text-muted">
+                  Showing your active assigned tasks in active projects, sorted by due date.
+                </p>
+                <label className="inline-flex items-center gap-2 text-[11.5px] text-ink-soft">
+                  <input
+                    type="checkbox"
+                    checked={includeAllTasks}
+                    onChange={(event) => {
+                      const nextInclude = event.target.checked
+                      setIncludeAllTasks(nextInclude)
+                      if (!taskId && nextInclude) {
+                        const projMap = new Map(projects.map((p) => [p.id, p]))
+                        const first = tasks.find((t) => {
+                          const p = projMap.get(t.projectId)
+                          return (
+                            p &&
+                            !p.archived &&
+                            (!myEmail || p.participants.map(normalizeEmail).includes(myEmail))
+                          )
+                        })
+                        if (first) setTaskId(first.id)
+                      }
+                    }}
+                    className="size-3.5 rounded border-line accent-accent"
+                  />
+                  Include unassigned, teammates&apos; &amp; completed tasks
+                </label>
+              </div>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
