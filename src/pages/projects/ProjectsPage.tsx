@@ -2,6 +2,7 @@ import {
   Archive,
   ArchiveRestore,
   ArrowUpRight,
+  Building2,
   FolderKanban,
   GraduationCap,
   PencilLine,
@@ -12,6 +13,7 @@ import {
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AddProjectDialog } from '../../components/projects/AddProjectDialog'
+import { OrganizationsDialog } from '../../components/projects/OrganizationsDialog'
 import { ProjectTeamDialog } from '../../components/projects/ProjectTeamDialog'
 import { ActionMenu } from '../../components/ui/action-menu'
 import { Badge } from '../../components/ui/badge'
@@ -61,6 +63,9 @@ export function ProjectsPage() {
   const {
     status,
     projects,
+    organizations,
+    selectedOrgId,
+    setSelectedOrgId,
     tasks,
     entries,
     reload,
@@ -78,8 +83,23 @@ export function ProjectsPage() {
     project: null,
   })
   const [teamProjectId, setTeamProjectId] = useState<string | null>(null)
+  const [orgDialogOpen, setOrgDialogOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<Project | null>(null)
   const [showArchived, setShowArchived] = useState(false)
+
+  const orgById = useMemo(
+    () => new Map(organizations.map((org) => [org.id, org])),
+    [organizations],
+  )
+
+  const matchesOrg = useMemo(
+    () => (project: Project) => {
+      if (selectedOrgId === 'all') return true
+      if (selectedOrgId === 'none') return !project.organizationId
+      return project.organizationId === selectedOrgId
+    },
+    [selectedOrgId],
+  )
 
   const projectById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
@@ -87,8 +107,8 @@ export function ProjectsPage() {
   )
 
   const activeProjects = useMemo(
-    () => projects.filter((project) => !project.archived),
-    [projects],
+    () => projects.filter((project) => !project.archived && matchesOrg(project)),
+    [projects, matchesOrg],
   )
   const ownedActiveProjects = useMemo(
     () => activeProjects.filter((project) => isOwnedProject(project, user?.uid)),
@@ -99,17 +119,17 @@ export function ProjectsPage() {
     [activeProjects, user?.uid],
   )
   const archivedProjects = useMemo(
-    () => projects.filter((project) => Boolean(project.archived)),
-    [projects],
+    () => projects.filter((project) => Boolean(project.archived) && matchesOrg(project)),
+    [projects, matchesOrg],
   )
 
   const openTasks = useMemo(
     () =>
       tasks.filter((task) => {
         const project = projectById.get(task.projectId)
-        return task.status !== 'done' && !project?.archived
+        return task.status !== 'done' && project && !project.archived && matchesOrg(project)
       }),
-    [tasks, projectById],
+    [tasks, projectById, matchesOrg],
   )
   const overdue = useMemo(
     () => openTasks.filter((task) => isOverdue(task.dueDate, today)),
@@ -203,6 +223,9 @@ export function ProjectsPage() {
             <FolderKanban className="size-4" strokeWidth={1.9} aria-hidden="true" />
           </span>
           <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {project.organizationId && orgById.get(project.organizationId) ? (
+              <Badge tone="neutral">{orgById.get(project.organizationId)!.name}</Badge>
+            ) : null}
             {viewerRole ? (
               <Badge tone={roleBadgeMeta[viewerRole].tone}>
                 {roleBadgeMeta[viewerRole].label}
@@ -316,6 +339,16 @@ export function ProjectsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isFullUser ? (
+            <button
+              type="button"
+              onClick={() => setOrgDialogOpen(true)}
+              className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-[12.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+            >
+              <Building2 className="size-3.5" strokeWidth={2} aria-hidden="true" />
+              Organizations
+            </button>
+          ) : null}
           <Link
             to="/projects/board"
             className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-[12.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
@@ -335,6 +368,51 @@ export function ProjectsPage() {
           ) : null}
         </div>
       </header>
+
+      {organizations.length > 0 ? (
+        <div className="mt-5 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedOrgId('all')}
+            className={cn(
+              'inline-flex h-8 items-center rounded-lg border px-3 text-[12px] font-medium transition-colors',
+              selectedOrgId === 'all'
+                ? 'border-accent bg-accent-soft text-accent-ink'
+                : 'border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink',
+            )}
+          >
+            All organizations
+          </button>
+          {organizations.map((org) => (
+            <button
+              key={org.id}
+              type="button"
+              onClick={() => setSelectedOrgId(org.id)}
+              className={cn(
+                'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12px] font-medium transition-colors',
+                selectedOrgId === org.id
+                  ? 'border-accent bg-accent-soft text-accent-ink'
+                  : 'border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink',
+              )}
+            >
+              <Building2 className="size-3" strokeWidth={2} aria-hidden="true" />
+              <span>{org.name}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setSelectedOrgId('none')}
+            className={cn(
+              'inline-flex h-8 items-center rounded-lg border px-3 text-[12px] font-medium transition-colors',
+              selectedOrgId === 'none'
+                ? 'border-accent bg-accent-soft text-accent-ink'
+                : 'border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink',
+            )}
+          >
+            No organization
+          </button>
+        </div>
+      ) : null}
 
       {activeProjects.length === 0 ? (
         <Card className="mt-7">
@@ -564,6 +642,10 @@ export function ProjectsPage() {
 
       {teamProject ? (
         <ProjectTeamDialog project={teamProject} onClose={() => setTeamProjectId(null)} />
+      ) : null}
+
+      {orgDialogOpen ? (
+        <OrganizationsDialog onClose={() => setOrgDialogOpen(false)} />
       ) : null}
 
       {confirmDelete ? (

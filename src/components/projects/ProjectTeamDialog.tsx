@@ -14,6 +14,7 @@ import { useAuth } from '../../store/auth-context'
 import { useProjects } from '../../store/projects-context'
 import { useToast } from '../../store/toast-context'
 import { Badge } from '../ui/badge'
+import { ConfirmDialog } from '../ui/confirm-dialog'
 
 const fieldClass =
   'mt-1 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
@@ -135,7 +136,7 @@ export function ProjectTeamDialog({
   onClose: () => void
 }) {
   const { user } = useAuth()
-  const { updateProjectTeam } = useProjects()
+  const { organizations, knownUsers, updateProjectTeam } = useProjects()
   const { notify } = useToast()
 
   const viewerRole = getProjectViewerRole(project, user?.email, user?.uid)
@@ -149,9 +150,47 @@ export function ProjectTeamDialog({
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
+  const [confirmAddAllOrg, setConfirmAddAllOrg] = useState(false)
 
   const dialogRef = useRef<HTMLDivElement>(null)
-  useDialogFocus(dialogRef, true, onClose)
+  useDialogFocus(dialogRef, !confirmAddAllOrg, onClose)
+
+  const projectOrg = useMemo(
+    () =>
+      project.organizationId
+        ? organizations.find((org) => org.id === project.organizationId) ?? null
+        : null,
+    [organizations, project.organizationId],
+  )
+
+  const existingEmailSet = useMemo(
+    () => new Set(project.team.map((m) => normalizeEmail(m.email))),
+    [project.team],
+  )
+
+  const missingOrgMembers = useMemo(() => {
+    if (!projectOrg) return []
+    return projectOrg.members.filter((m) => !existingEmailSet.has(normalizeEmail(m.email)))
+  }, [projectOrg, existingEmailSet])
+
+  const suggestedUsers = useMemo(() => {
+    const needle = normalizeEmail(emailInput)
+    return knownUsers
+      .filter((u) => !existingEmailSet.has(u.email))
+      .filter(
+        (u) =>
+          !needle ||
+          u.email.includes(needle) ||
+          (u.name?.toLowerCase().includes(needle) ?? false),
+      )
+      .sort((a, b) => {
+        const aInOrg = projectOrg ? (a.orgIds.includes(projectOrg.id) ? 0 : 1) : 0
+        const bInOrg = projectOrg ? (b.orgIds.includes(projectOrg.id) ? 0 : 1) : 0
+        if (aInOrg !== bInOrg) return aInOrg - bInOrg
+        return a.email.localeCompare(b.email)
+      })
+      .slice(0, 6)
+  }, [knownUsers, existingEmailSet, emailInput, projectOrg])
 
   const shareLink = useMemo(() => {
     if (typeof window === 'undefined') return `/projects/board?project=${project.id}`
@@ -171,6 +210,60 @@ export function ProjectTeamDialog({
       window.setTimeout(() => setCopiedLink(false), 2000)
     } catch {
       notify('Copy failed — copy the link from the field manually.', 'error')
+    }
+  }
+
+  const quickAddPerson = async (candidateEmail: string, candidateName?: string, candidateCap = 40) => {
+    if (saving || !viewerIsManager || atLimit) return
+    const normalized = normalizeEmail(candidateEmail)
+    const validation = validateTeamMemberCandidate({
+      rawEmail: normalized,
+      existingTeam: project.team,
+      requestedRole: 'member',
+      viewerIsOwner,
+      isTargetFullUser: isFullUserEmail(normalized),
+    })
+    if (!validation.ok) {
+      setError(validation.error)
+      return
+    }
+    setSaving(true)
+    const ok = await updateProjectTeam(project.id, [
+      ...project.team,
+      {
+        email: validation.email,
+        role: validation.role,
+        name: candidateName?.trim() || undefined,
+        capacityHoursPerWeek: candidateCap,
+      },
+    ])
+    setSaving(false)
+    if (ok) {
+      setEmailInput('')
+      setError('')
+      notify(`Added ${validation.email} to ${project.name}.`)
+    }
+  }
+
+  const handleConfirmAddAllOrg = async () => {
+    setConfirmAddAllOrg(false)
+    if (!projectOrg || missingOrgMembers.length === 0 || saving || !viewerIsManager) return
+    const slotsLeft = Math.max(0, MAX_PROJECT_TEAM_SIZE - project.team.length)
+    const toAdd = missingOrgMembers.slice(0, slotsLeft).map((m) => ({
+      email: normalizeEmail(m.email),
+      role: 'member' as TeamRole,
+      name: m.name?.trim() || undefined,
+      capacityHoursPerWeek: m.defaultCapacityHours || 40,
+    }))
+    if (toAdd.length === 0) {
+      notify(`Team limit (${MAX_PROJECT_TEAM_SIZE}) reached.`, 'error')
+      return
+    }
+    setSaving(true)
+    const ok = await updateProjectTeam(project.id, [...project.team, ...toAdd])
+    setSaving(false)
+    if (ok) {
+      notify(`Added ${toAdd.length} ${toAdd.length === 1 ? 'member' : 'members'} from ${projectOrg.name}.`)
     }
   }
 
@@ -394,11 +487,82 @@ export function ProjectTeamDialog({
                     setError('')
                     setEmailInput(event.target.value)
                   }}
-                  placeholder="teammate@gmail.com"
+                  placeholder="Search or enter Gmail…"
                   autoComplete="off"
                   className={fieldClass}
                 />
               </div>
+
+              {!atLimit && suggestedUsers.length > 0 ? (
+                <div className="rounded-xl border border-line bg-canvas/40 p-2 sm:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                      Suggested people (1-tap add)
+                    </p>
+                    {projectOrg && missingOrgMembers.length > 0 ? (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => setConfirmAddAllOrg(true)}
+                        className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2 py-0.5 text-[10.5px] font-semibold text-accent-ink transition-colors hover:opacity-90 disabled:opacity-40"
+                      >
+                        <Users className="size-3" strokeWidth={2} aria-hidden="true" />
+                        Add all from {projectOrg.name} ({missingOrgMembers.length})
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="space-y-1">
+                    {suggestedUsers.map((person) => {
+                      const inOrg = projectOrg ? person.orgIds.includes(projectOrg.id) : false
+                      return (
+                        <button
+                          key={person.email}
+                          type="button"
+                          disabled={saving}
+                          onClick={() =>
+                            void quickAddPerson(
+                              person.email,
+                              person.name,
+                              person.defaultCapacityHours,
+                            )
+                          }
+                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-soft disabled:opacity-40"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-1.5">
+                              <span className="truncate text-[12px] font-medium text-ink">
+                                {person.name || person.email}
+                              </span>
+                              <span className="shrink-0 rounded bg-soft px-1.5 py-0.5 text-[9.5px] font-medium text-muted">
+                                {inOrg ? projectOrg?.name : person.roleLabel}
+                              </span>
+                            </span>
+                            <span className="block truncate text-[10.5px] text-muted">
+                              {person.email}
+                            </span>
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-accent-ink">
+                            <Plus className="size-3" strokeWidth={2.2} aria-hidden="true" />
+                            Add
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ) : projectOrg && missingOrgMembers.length > 0 && !atLimit ? (
+                <div className="sm:col-span-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setConfirmAddAllOrg(true)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-canvas/50 px-3 text-[11.5px] font-medium text-accent-ink transition-colors hover:bg-accent-soft disabled:opacity-40"
+                  >
+                    <Users className="size-3.5" strokeWidth={2} aria-hidden="true" />
+                    Add all {missingOrgMembers.length} members from {projectOrg.name}
+                  </button>
+                </div>
+              ) : null}
 
               <div>
                 <label htmlFor="team-name" className="block text-[11.5px] font-medium text-ink-soft">
@@ -492,6 +656,17 @@ export function ProjectTeamDialog({
         )}
       </div>
     </div>
+
+    {confirmAddAllOrg && projectOrg ? (
+      <ConfirmDialog
+        title={`Add all members from ${projectOrg.name}?`}
+        description={`This will add ${missingOrgMembers.length} ${missingOrgMembers.length === 1 ? 'person' : 'people'} from ${projectOrg.name} to ${project.name} as team members.`}
+        confirmLabel="Add all members"
+        confirmTone="accent"
+        onConfirm={() => void handleConfirmAddAllOrg()}
+        onCancel={() => setConfirmAddAllOrg(false)}
+      />
+    ) : null}
     </ModalPortal>
   )
 }

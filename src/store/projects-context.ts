@@ -2,6 +2,9 @@ import { createContext, useContext } from 'react'
 import type { MoneyEntry } from '../data/money/types'
 import type {
   InboxState,
+  Organization,
+  OrganizationDraft,
+  OrganizationMember,
   Project,
   ProjectDraft,
   ProjectTask,
@@ -13,6 +16,14 @@ import type {
 import type { InboxItem } from '../lib/projects/reports-utils'
 
 export type ProjectsStatus = 'loading' | 'ready' | 'error'
+
+export interface KnownDirectoryUser {
+  email: string
+  name?: string
+  roleLabel: string
+  defaultCapacityHours: number
+  orgIds: string[]
+}
 
 export interface TaskComposerState {
   open: boolean
@@ -27,6 +38,10 @@ export interface TaskComposerState {
 export interface ProjectsContextValue {
   status: ProjectsStatus
   projects: Project[]
+  organizations: Organization[]
+  selectedOrgId: string
+  setSelectedOrgId: (orgId: string) => void
+  knownUsers: KnownDirectoryUser[]
   tasks: ProjectTask[]
   /** Read-only money entries, so projects can show linked spend. */
   entries: MoneyEntry[]
@@ -44,6 +59,10 @@ export interface ProjectsContextValue {
   addProject: (draft: ProjectDraft) => void
   updateProject: (projectId: string, draft: ProjectDraft) => void
   updateProjectTeam: (projectId: string, team: TeamMember[]) => Promise<boolean>
+  addOrganization: (draft: OrganizationDraft) => Promise<Organization | null>
+  updateOrganization: (orgId: string, draft: OrganizationDraft) => Promise<boolean>
+  updateOrganizationMembers: (orgId: string, members: OrganizationMember[]) => Promise<boolean>
+  deleteOrganization: (orgId: string) => Promise<boolean>
   archiveProject: (projectId: string) => void
   restoreProject: (projectId: string) => void
   deleteProject: (projectId: string) => void

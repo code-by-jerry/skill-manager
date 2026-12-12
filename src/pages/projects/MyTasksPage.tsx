@@ -39,6 +39,7 @@ export function MyTasksPage() {
   const {
     status,
     projects,
+    selectedOrgId,
     tasks,
     runningTimer,
     reload,
@@ -77,8 +78,14 @@ export function MyTasksPage() {
     [projects],
   )
   const activeProjects = useMemo(
-    () => projects.filter((project) => !project.archived),
-    [projects],
+    () =>
+      projects.filter((project) => {
+        if (project.archived) return false
+        if (selectedOrgId === 'all') return true
+        if (selectedOrgId === 'none') return !project.organizationId
+        return project.organizationId === selectedOrgId
+      }),
+    [projects, selectedOrgId],
   )
 
   const canFilterAnyAssignee = useMemo(
@@ -125,14 +132,20 @@ export function MyTasksPage() {
   const scopedTasks = useMemo(() => {
     return tasks.filter((task) => {
       const proj = projectById.get(task.projectId)
-      if (projectFilter === 'all' && proj?.archived) return false
+      if (projectFilter === 'all') {
+        if (proj?.archived) return false
+        if (selectedOrgId === 'none' && proj?.organizationId) return false
+        if (selectedOrgId !== 'all' && selectedOrgId !== 'none' && proj?.organizationId !== selectedOrgId) {
+          return false
+        }
+      }
       if (projectFilter !== 'all' && task.projectId !== projectFilter) return false
       if (scope === 'mine') {
         return Boolean(myEmail && task.assigneeEmail && normalizeEmail(task.assigneeEmail) === myEmail)
       }
       return true
     })
-  }, [tasks, projectById, projectFilter, scope, myEmail])
+  }, [tasks, projectById, projectFilter, selectedOrgId, scope, myEmail])
 
   const filtering =
     query.trim().length > 0 ||

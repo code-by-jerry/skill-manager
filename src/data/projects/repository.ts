@@ -30,6 +30,7 @@ import { MAX_DISMISSED_INBOX_IDS } from '../../lib/projects/reports-utils'
 import { stripUndefined } from '../clean'
 import type {
   InboxState,
+  Organization,
   PlannerItem,
   PlannerSettingsState,
   Project,
@@ -111,6 +112,16 @@ function userStateDoc(docId: string) {
 function approvedUserDoc(email: string) {
   const { firestore } = requireAuthContext()
   return doc(firestore, 'approvedUsers', normalizeEmail(email))
+}
+
+function organizationsCollection() {
+  const { firestore } = requireAuthContext()
+  return collection(firestore, 'organizations')
+}
+
+function organizationDoc(orgId: string) {
+  const { firestore } = requireAuthContext()
+  return doc(firestore, 'organizations', orgId)
 }
 
 export function isPermissionDeniedError(error: unknown): boolean {
@@ -890,6 +901,79 @@ export const projectsApi = {
           lastSeenAt: state.lastSeenAt,
           dismissed: state.dismissed.slice(-MAX_DISMISSED_INBOX_IDS),
         }),
+      )
+    },
+  },
+
+  organizations: {
+    subscribe(
+      isFullUser: boolean,
+      onChange: (orgs: Organization[]) => void,
+      onError?: (error: Error) => void,
+    ): Unsubscribe {
+      const { email } = requireAuthContext()
+      const orgQuery = isFullUser
+        ? query(organizationsCollection(), limit(50))
+        : query(
+            organizationsCollection(),
+            where('memberEmails', 'array-contains', email),
+            limit(50),
+          )
+
+      return onSnapshot(
+        orgQuery,
+        (snapshot) => {
+          const list = snapshot.docs
+            .map((item) => {
+              const raw = item.data() as Partial<Organization>
+              return {
+                id: item.id,
+                name: typeof raw.name === 'string' ? raw.name : 'Organization',
+                description: typeof raw.description === 'string' ? raw.description : undefined,
+                ownerEmail: typeof raw.ownerEmail === 'string' ? normalizeEmail(raw.ownerEmail) : '',
+                members: Array.isArray(raw.members) ? raw.members : [],
+                memberEmails: Array.isArray(raw.memberEmails) ? raw.memberEmails : [],
+                createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',
+                updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
+              } satisfies Organization
+            })
+            .sort((a, b) => a.name.localeCompare(b.name))
+          onChange(list)
+        },
+        (error) => {
+          onError?.(error)
+        },
+      )
+    },
+
+    async save(org: Organization, emailsToApprove: string[] = []): Promise<void> {
+      requireAuthContext()
+      if (emailsToApprove.length > 0) {
+        await ensureApprovedUsers(emailsToApprove)
+      }
+      await setDoc(organizationDoc(org.id), stripUndefined(org))
+    },
+
+    async remove(orgId: string): Promise<void> {
+      requireAuthContext()
+      await deleteDoc(organizationDoc(orgId))
+    },
+  },
+
+  approvedUsers: {
+    subscribe(
+      onChange: (emails: string[]) => void,
+      onError?: (error: Error) => void,
+    ): Unsubscribe {
+      const { firestore } = requireAuthContext()
+      return onSnapshot(
+        query(collection(firestore, 'approvedUsers'), limit(100)),
+        (snapshot) => {
+          onChange(snapshot.docs.map((item) => normalizeEmail(item.id)).filter(Boolean))
+        },
+        (error) => {
+          onError?.(error)
+        },
       )
     },
   },

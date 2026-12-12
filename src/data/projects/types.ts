@@ -13,6 +13,28 @@ export interface TeamMember {
   capacityHoursPerWeek: number
 }
 
+export interface OrganizationMember {
+  email: string
+  name?: string
+  defaultCapacityHours: number
+}
+
+export interface Organization {
+  id: string
+  name: string
+  description?: string
+  ownerEmail: string
+  members: OrganizationMember[]
+  memberEmails: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface OrganizationDraft {
+  name: string
+  description?: string
+}
+
 export interface Project {
   id: string
   name: string
@@ -21,6 +43,7 @@ export interface Project {
   color: ProjectColor
   dueDate: string | null
   archived?: boolean
+  organizationId?: string
   key: string
   nextTaskNumber: number
   ownerUid: string
@@ -150,6 +173,7 @@ export interface ProjectDraft {
   color?: ProjectColor
   status?: ProjectStatus
   dueDate: string | null
+  organizationId?: string
   key?: string
 }
 

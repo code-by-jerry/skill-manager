@@ -53,6 +53,9 @@ export function ProjectBoardPage() {
   const {
     status,
     projects,
+    organizations,
+    selectedOrgId,
+    setSelectedOrgId,
     tasks,
     entries,
     runningTimer,
@@ -96,8 +99,14 @@ export function ProjectBoardPage() {
     [projects],
   )
   const activeProjects = useMemo(
-    () => projects.filter((project) => !project.archived),
-    [projects],
+    () =>
+      projects.filter((project) => {
+        if (project.archived) return false
+        if (selectedOrgId === 'all') return true
+        if (selectedOrgId === 'none') return !project.organizationId
+        return project.organizationId === selectedOrgId
+      }),
+    [projects, selectedOrgId],
   )
 
   const projectOptions = useMemo(() => {
@@ -113,8 +122,9 @@ export function ProjectBoardPage() {
     if (projectFilter !== 'all') {
       return tasks.filter((task) => task.projectId === projectFilter)
     }
-    return tasks.filter((task) => !projectById.get(task.projectId)?.archived)
-  }, [tasks, projectFilter, projectById])
+    const visibleIds = new Set(activeProjects.map((p) => p.id))
+    return tasks.filter((task) => visibleIds.has(task.projectId))
+  }, [tasks, projectFilter, activeProjects])
 
   const filtering =
     query.trim().length > 0 ||
@@ -397,6 +407,19 @@ export function ProjectBoardPage() {
               </button>
             ) : null}
           </div>
+
+          {organizations.length > 0 ? (
+            <FilterSelect
+              label="Organization"
+              value={selectedOrgId}
+              onChange={(value) => setSelectedOrgId(value)}
+              options={[
+                { value: 'all', label: 'All orgs' },
+                ...organizations.map((org) => ({ value: org.id, label: org.name })),
+                { value: 'none', label: 'No org' },
+              ]}
+            />
+          ) : null}
 
           <FilterSelect
             label="Project"

@@ -10,6 +10,7 @@ import {
 } from '../../lib/projects/meta'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useClock } from '../../store/clock-context'
+import { useProjects } from '../../store/projects-context'
 import { useToast } from '../../store/toast-context'
 import { ModalPortal } from '../ui/modal-portal'
 
@@ -28,9 +29,13 @@ export function AddProjectDialog({
   onSave: (draft: ProjectDraft) => void
 }) {
   const { todayDate } = useClock()
+  const { organizations, selectedOrgId } = useProjects()
   const { notify } = useToast()
   const [name, setName] = useState(project?.name ?? '')
   const [description, setDescription] = useState(project?.description === 'No description yet.' ? '' : (project?.description ?? ''))
+  const [organizationId, setOrganizationId] = useState(
+    project?.organizationId ?? (selectedOrgId !== 'all' && selectedOrgId !== 'none' ? selectedOrgId : ''),
+  )
   const [color, setColor] = useState<string>(() => resolveProjectHex(project?.color))
   const [hexInput, setHexInput] = useState<string>(() => resolveProjectHex(project?.color))
   const [status, setStatus] = useState<ProjectStatus>(project?.status ?? 'active')
@@ -58,6 +63,7 @@ export function AddProjectDialog({
       color,
       status,
       dueDate: dueDate || null,
+      organizationId: organizationId || undefined,
     })
   }
 
@@ -161,6 +167,27 @@ export function AddProjectDialog({
               className={fieldClass}
             />
           </div>
+
+          {organizations.length > 0 ? (
+            <div>
+              <label htmlFor="project-org" className="block text-[11.5px] font-medium text-ink-soft">
+                Organization
+              </label>
+              <select
+                id="project-org"
+                value={organizationId}
+                onChange={(event) => setOrganizationId(event.target.value)}
+                className={fieldClass}
+              >
+                <option value="">No organization</option>
+                {organizations.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    {org.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-2 gap-3">
             <div>

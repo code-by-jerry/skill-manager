@@ -59,6 +59,12 @@ service cloud.firestore {
       allow create, update, delete: if isFullUser();
     }
 
+    match /organizations/{orgId} {
+      allow read: if isFullUser()
+        || (signedIn() && me() in resource.data.memberEmails);
+      allow create, update, delete: if isFullUser();
+    }
+
     match /projects/{projectId} {
       allow read: if signedIn() && me() in resource.data.participants;
 
