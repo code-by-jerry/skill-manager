@@ -10,7 +10,7 @@ import {
   Home,
   Landmark,
   LineChart,
-  Receipt,
+  ReceiptIndianRupee,
   ShoppingBag,
   Smartphone,
   Sparkles,
@@ -66,7 +66,7 @@ export const categoryMeta: Record<SpendCategory, { label: string; icon: LucideIc
   entertainment: { label: 'Entertainment', icon: Film },
   subscriptions: { label: 'Subscriptions', icon: Sparkles },
   family: { label: 'Family', icon: Users },
-  other: { label: 'Other', icon: Receipt },
+  other: { label: 'Other', icon: ReceiptIndianRupee },
 }
 
 export const methodMeta: Record<MoneyMethod, { label: string; icon: LucideIcon }> = {

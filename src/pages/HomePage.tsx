@@ -6,7 +6,7 @@ import {
   Flame,
   FolderKanban,
   ListChecks,
-  Receipt,
+  ReceiptIndianRupee,
   Target,
   Timer,
 } from 'lucide-react'
@@ -579,7 +579,7 @@ export function HomePage() {
 
               {emis.length === 0 ? (
                 <EmptyState
-                  icon={Receipt}
+                  icon={ReceiptIndianRupee}
                   title="No EMIs coming up"
                   description="Add an active loan in Money and upcoming EMIs will appear here."
                   className="flex-1 py-8"
@@ -592,7 +592,7 @@ export function HomePage() {
                       className="flex items-center gap-3 rounded-xl px-2 py-2"
                     >
                       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-muted">
-                        <Receipt className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                        <ReceiptIndianRupee className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[12.5px] font-medium text-ink">

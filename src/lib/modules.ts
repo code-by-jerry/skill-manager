@@ -17,7 +17,7 @@ import {
   LayoutDashboard,
   Library,
   ListChecks,
-  Receipt,
+  ReceiptIndianRupee,
   Repeat,
   Sparkles,
   TrendingUp,
@@ -72,7 +72,7 @@ const moneyModule: WorkspaceModule = {
   base: '/money',
   items: [
     { to: '/money', label: 'Overview', icon: Wallet, end: true },
-    { to: '/money/transactions', label: 'Transactions', icon: Receipt },
+    { to: '/money/transactions', label: 'Transactions', icon: ReceiptIndianRupee },
     { to: '/money/accounts', label: 'Accounts', icon: Landmark },
     { to: '/money/daily', label: 'Daily', icon: CalendarDays },
     { to: '/money/weekly', label: 'Weekly', icon: CalendarRange },
