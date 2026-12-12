@@ -643,15 +643,18 @@ export function DataToolsSection() {
             <p className="mt-1 text-[11px] leading-relaxed text-muted">
               Delete every cloud document for Projects, Money and Study under your account.
             </p>
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => setDialog({ type: 'clear-all' })}
-                className="inline-flex h-8 items-center rounded-lg border border-danger/30 bg-surface px-3 text-[11.5px] font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-40"
+                disabled
+                aria-disabled="true"
+                className="inline-flex h-8 cursor-not-allowed items-center rounded-lg border border-danger/30 bg-surface px-3 text-[11.5px] font-medium text-danger opacity-45"
               >
                 Clear all my data
               </button>
+              <span className="text-[11px] text-muted">
+                Temporarily disabled for safety.
+              </span>
             </div>
           </div>
         </div>
