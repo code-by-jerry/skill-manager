@@ -1,4 +1,5 @@
 import type {
+  BankAccount,
   Loan,
   MoneyEntry,
   MoneyKind,
@@ -59,6 +60,7 @@ export function totalsFor(entries: MoneyEntry[]): MoneyTotals {
   let invested = 0
 
   entries.forEach((entry) => {
+    if (entry.kind === 'transfer') return
     if (entry.direction === 'in') moneyIn += entry.amount
     else moneyOut += entry.amount
 
@@ -188,7 +190,7 @@ export function nonSpendOutBreakdown(entries: MoneyEntry[]): Breakdown[] {
   let total = 0
 
   entries
-    .filter((entry) => entry.direction === 'out' && !expenseKinds.includes(entry.kind))
+    .filter((entry) => entry.direction === 'out' && !expenseKinds.includes(entry.kind) && entry.kind !== 'transfer')
     .forEach((entry) => {
       const key = entry.kind
       const label = kindMeta[entry.kind].label
@@ -490,8 +492,44 @@ export function upcomingEmis(
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
 }
 
+export interface AccountBalanceSummary {
+  account: BankAccount
+  totalIn: number
+  totalOut: number
+  balance: number
+  entryCount: number
+}
+
+/** Computes live balances from openingBalance + money in - money out (including self-transfers). */
+export function accountBalances(
+  accounts: BankAccount[],
+  entries: MoneyEntry[],
+): AccountBalanceSummary[] {
+  const byId = new Map<string, { totalIn: number; totalOut: number; entryCount: number }>()
+
+  for (const entry of entries) {
+    if (!entry.accountId) continue
+    const current = byId.get(entry.accountId) ?? { totalIn: 0, totalOut: 0, entryCount: 0 }
+    if (entry.direction === 'in') current.totalIn += entry.amount
+    else current.totalOut += entry.amount
+    current.entryCount += 1
+    byId.set(entry.accountId, current)
+  }
+
+  return accounts.map((account) => {
+    const stats = byId.get(account.id) ?? { totalIn: 0, totalOut: 0, entryCount: 0 }
+    return {
+      account,
+      totalIn: stats.totalIn,
+      totalOut: stats.totalOut,
+      balance: account.openingBalance + stats.totalIn - stats.totalOut,
+      entryCount: stats.entryCount,
+    }
+  })
+}
+
 export function orderedKinds(direction: 'in' | 'out'): MoneyKind[] {
   return Object.entries(kindMeta)
-    .filter(([, meta]) => meta.direction === direction)
+    .filter(([kind, meta]) => kind !== 'transfer' && meta.direction === direction)
     .map(([kind]) => kind as MoneyKind)
 }

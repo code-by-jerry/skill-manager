@@ -73,6 +73,7 @@ const moneyModule: WorkspaceModule = {
   items: [
     { to: '/money', label: 'Overview', icon: Wallet, end: true },
     { to: '/money/transactions', label: 'Transactions', icon: Receipt },
+    { to: '/money/accounts', label: 'Accounts', icon: Landmark },
     { to: '/money/daily', label: 'Daily', icon: CalendarDays },
     { to: '/money/weekly', label: 'Weekly', icon: CalendarRange },
     { to: '/money/monthly', label: 'Monthly', icon: Calendar },

@@ -62,6 +62,9 @@ const MoneyMonthlyPage = lazy(() =>
 const MoneyLoansPage = lazy(() =>
   import('./pages/money/MoneyLoansPage').then((m) => ({ default: m.MoneyLoansPage })),
 )
+const MoneyAccountsPage = lazy(() =>
+  import('./pages/money/MoneyAccountsPage').then((m) => ({ default: m.MoneyAccountsPage })),
+)
 const MoneyRecurringPage = lazy(() =>
   import('./pages/money/MoneyRecurringPage').then((m) => ({ default: m.MoneyRecurringPage })),
 )
@@ -200,6 +203,7 @@ export default function App() {
                           <Route path="daily" element={<MoneyDailyPage />} />
                           <Route path="weekly" element={<MoneyWeeklyPage />} />
                           <Route path="monthly" element={<MoneyMonthlyPage />} />
+                          <Route path="accounts" element={<MoneyAccountsPage />} />
                           <Route path="loans" element={<MoneyLoansPage />} />
                           <Route path="recurring" element={<MoneyRecurringPage />} />
                           <Route path="reports" element={<MoneyReportsPage />} />

@@ -62,6 +62,7 @@ const LEGACY_KEYS = {
 
 const PRIVATE_COLLECTIONS = [
   'moneyEntries',
+  'accounts',
   'loans',
   'recurring',
   'learningItems',

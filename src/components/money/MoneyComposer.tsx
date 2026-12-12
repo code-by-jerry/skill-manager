@@ -7,6 +7,7 @@ import type {
   MoneyKind,
   MoneyMethod,
   SpendCategory,
+  UpiApp,
 } from '../../data/money/types'
 import { aiEnabled, parseQuickMoney } from '../../lib/ai/client'
 import { cn } from '../../lib/cn'
@@ -19,6 +20,8 @@ import {
   methodMeta,
   methods,
   needsPerson,
+  upiAppMeta,
+  upiApps,
 } from '../../lib/money/meta'
 import { isOwnedProject } from '../../lib/projects/shared'
 import { useDialogFocus } from '../../lib/useDialogFocus'
@@ -43,13 +46,21 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor: string; c
   )
 }
 
-const emptyDraft = (date: string, direction: MoneyDirection, kind?: MoneyKind): MoneyEntryDraft => ({
+const emptyDraft = (
+  date: string,
+  direction: MoneyDirection,
+  kind?: MoneyKind,
+  defaultAccountId?: string,
+  defaultUpiApp?: UpiApp | '',
+): MoneyEntryDraft => ({
   date,
   time: '',
   direction,
   kind: kind ?? (direction === 'in' ? 'salary' : 'expense'),
   category: 'food',
   method: 'upi',
+  upiApp: defaultUpiApp ?? '',
+  accountId: defaultAccountId ?? '',
   amount: 0,
   note: '',
   person: '',
@@ -63,6 +74,8 @@ function buildInitialDraft(
   date: string | null,
   direction: MoneyDirection | null,
   kind: MoneyKind | null,
+  defaultAccountId?: string,
+  defaultUpiApp?: UpiApp | '',
 ): MoneyEntryDraft {
   if (editing) {
     return {
@@ -72,6 +85,8 @@ function buildInitialDraft(
       kind: editing.kind,
       category: editing.category ?? 'food',
       method: editing.method,
+      upiApp: editing.upiApp ?? '',
+      accountId: editing.accountId ?? '',
       amount: editing.amount,
       note: editing.note ?? '',
       person: editing.person ?? '',
@@ -80,15 +95,27 @@ function buildInitialDraft(
     }
   }
 
-  return emptyDraft(date ?? today, direction ?? 'out', kind ?? undefined)
+  return emptyDraft(
+    date ?? today,
+    direction ?? 'out',
+    kind ?? undefined,
+    defaultAccountId,
+    defaultUpiApp,
+  )
 }
 
 function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
   const { user } = useAuth()
-  const { composer, closeComposer, addEntry, updateEntry } = useMoney()
+  const { composer, accounts, closeComposer, addEntry, updateEntry } = useMoney()
   const { projects } = useProjects()
   const { notify } = useComposer()
   const { today } = useClock()
+
+  const activeAccounts = useMemo(() => accounts.filter((a) => !a.archived), [accounts])
+  const defaultAccount = useMemo(
+    () => activeAccounts.find((a) => a.isDefault) ?? activeAccounts[0] ?? null,
+    [activeAccounts],
+  )
 
   const selectableProjects = useMemo(
     () =>
@@ -101,7 +128,15 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
   )
 
   const [draft, setDraft] = useState<MoneyEntryDraft>(() =>
-    buildInitialDraft(editing, today, composer.date, composer.direction, composer.kind),
+    buildInitialDraft(
+      editing,
+      today,
+      composer.date,
+      composer.direction,
+      composer.kind,
+      defaultAccount?.id,
+      defaultAccount?.linkedUpiApp ?? '',
+    ),
   )
   const [error, setError] = useState('')
   const [aiInput, setAiInput] = useState('')
@@ -325,7 +360,22 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
                 <select
                   id="money-kind"
                   value={draft.kind}
-                  onChange={(event) => patch({ kind: event.target.value as MoneyKind })}
+                  onChange={(event) => {
+                    const nextKind = event.target.value as MoneyKind
+                    if (nextKind === 'salary' && !editing) {
+                      const bankAcc =
+                        activeAccounts.find((a) => a.type === 'bank' && a.isDefault) ??
+                        activeAccounts.find((a) => a.type === 'bank')
+                      patch({
+                        kind: nextKind,
+                        method: 'bank',
+                        upiApp: '',
+                        ...(bankAcc ? { accountId: bankAcc.id } : {}),
+                      })
+                      return
+                    }
+                    patch({ kind: nextKind })
+                  }}
                   className={fieldClass}
                 >
                   {kinds.map((kind) => (
@@ -366,7 +416,30 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
                       key={method}
                       type="button"
                       aria-pressed={draft.method === method}
-                      onClick={() => patch({ method: method as MoneyMethod })}
+                      onClick={() => {
+                        const nextMethod = method as MoneyMethod
+                        if (nextMethod === 'cash') {
+                          const cashAcc = activeAccounts.find((a) => a.type === 'cash')
+                          patch({
+                            method: nextMethod,
+                            upiApp: '',
+                            ...(cashAcc ? { accountId: cashAcc.id } : {}),
+                          })
+                          return
+                        }
+                        if (nextMethod === 'bank') {
+                          const bankAcc =
+                            activeAccounts.find((a) => a.type === 'bank' && a.isDefault) ??
+                            activeAccounts.find((a) => a.type === 'bank')
+                          patch({
+                            method: nextMethod,
+                            upiApp: '',
+                            ...(bankAcc ? { accountId: bankAcc.id } : {}),
+                          })
+                          return
+                        }
+                        patch({ method: nextMethod })
+                      }}
                       className={cn(
                         'flex h-8 items-center justify-center gap-1 rounded-lg text-[11px] font-medium transition-colors duration-200',
                         draft.method === method
@@ -380,6 +453,57 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
                   )
                 })}
               </div>
+
+              {draft.method === 'upi' ? (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {upiApps.map((app) => {
+                    const selected = draft.upiApp === app
+                    return (
+                      <button
+                        key={app}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          const linked = activeAccounts.find((a) => a.linkedUpiApp === app)
+                          patch({
+                            upiApp: selected ? '' : app,
+                            ...(linked && !selected ? { accountId: linked.id } : {}),
+                          })
+                        }}
+                        className={cn(
+                          'h-7 rounded-lg border px-2.5 text-[11px] font-medium transition-colors',
+                          selected
+                            ? 'border-accent bg-accent-soft text-accent-ink'
+                            : 'border-line bg-canvas/60 text-ink-soft hover:bg-soft hover:text-ink',
+                        )}
+                      >
+                        {upiAppMeta[app].label}
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : null}
+
+              {activeAccounts.length > 0 ? (
+                <div className="mt-2.5">
+                  <Field label="Account" htmlFor="money-account">
+                    <select
+                      id="money-account"
+                      value={draft.accountId ?? ''}
+                      onChange={(event) => patch({ accountId: event.target.value })}
+                      className={fieldClass}
+                    >
+                      <option value="">No account</option>
+                      {activeAccounts.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.name}
+                          {acc.linkedUpiApp ? ` (${upiAppMeta[acc.linkedUpiApp].label})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+              ) : null}
             </div>
 
             <button

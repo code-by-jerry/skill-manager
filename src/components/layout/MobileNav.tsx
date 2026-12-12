@@ -17,7 +17,7 @@ import { BottomSheet } from '../ui/BottomSheet'
 
 const PRIMARY_MOBILE_ROUTES: Record<ModuleId, string[]> = {
   projects: ['/projects', '/projects/board', '/projects/tasks', '/projects/inbox'],
-  money: ['/money', '/money/transactions', '/money/daily', '/money/monthly'],
+  money: ['/money', '/money/transactions', '/money/accounts', '/money/monthly'],
   study: ['/study', '/learning', '/skills', '/bookmarks'],
 }
 

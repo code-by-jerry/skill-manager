@@ -2,6 +2,35 @@ export type MoneyDirection = 'in' | 'out'
 
 export type MoneyMethod = 'upi' | 'cash' | 'bank' | 'card'
 
+export type UpiApp = 'gpay' | 'paytm' | 'phonepe' | 'other'
+
+export type BankAccountType = 'bank' | 'cash' | 'card' | 'wallet'
+
+export interface BankAccount {
+  id: string
+  name: string
+  bankName?: string
+  type: BankAccountType
+  last4?: string
+  /** Opening balance in whole rupees (>= 0). */
+  openingBalance: number
+  /** Optional linked UPI app (e.g. 'gpay' -> Primary Bank, 'paytm' -> Secondary Bank). */
+  linkedUpiApp?: UpiApp
+  isDefault?: boolean
+  archived?: boolean
+  createdAt: string
+}
+
+export interface BankAccountDraft {
+  name: string
+  bankName?: string
+  type: BankAccountType
+  last4?: string
+  openingBalance: number
+  linkedUpiApp?: UpiApp | ''
+  isDefault?: boolean
+}
+
 export type MoneyKind =
   // money in that is real income
   | 'salary'
@@ -22,6 +51,8 @@ export type MoneyKind =
   | 'loan-repaid'
   | 'borrowed-repaid'
   | 'investment'
+  // self-transfer between user's own accounts
+  | 'transfer'
 
 export type SpendCategory =
   | 'food'
@@ -48,6 +79,12 @@ export interface MoneyEntry {
   /** Only meaningful for kind === 'expense'. */
   category?: SpendCategory
   method: MoneyMethod
+  /** Optional UPI app when method === 'upi'. */
+  upiApp?: UpiApp
+  /** Optional link to a BankAccount. */
+  accountId?: string
+  /** Shared pair ID for self-transfers between accounts. */
+  transferPairId?: string
   /** Whole rupees, always positive — direction carries the sign. */
   amount: number
   note?: string
@@ -67,6 +104,8 @@ export interface MoneyEntryDraft {
   kind: MoneyKind
   category: SpendCategory
   method: MoneyMethod
+  upiApp?: UpiApp | ''
+  accountId?: string
   amount: number
   note: string
   person: string
@@ -114,6 +153,8 @@ export interface RecurringEntry {
   direction: MoneyDirection
   category?: SpendCategory
   method: MoneyMethod
+  upiApp?: UpiApp | ''
+  accountId?: string
   amount: number
   note?: string
   person?: string
@@ -131,6 +172,8 @@ export interface RecurringDraft {
   direction: MoneyDirection
   category: SpendCategory
   method: MoneyMethod
+  upiApp?: UpiApp | ''
+  accountId?: string
   amount: number
   note: string
   person: string

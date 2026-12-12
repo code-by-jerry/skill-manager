@@ -46,12 +46,13 @@ function rangeFor(period: Period): { from: string; to: string } | null {
 
 export function MoneyTransactionsPage() {
   const { user } = useAuth()
-  const { status, entries, reload, openComposer, deleteEntry } = useMoney()
+  const { status, entries, accounts, reload, openComposer, deleteEntry } = useMoney()
   const { projects } = useProjects()
   const { notify } = useComposer()
   const [query, setQuery] = useState('')
   const [direction, setDirection] = useState('all')
   const [method, setMethod] = useState('all')
+  const [accountFilter, setAccountFilter] = useState('all')
   const [project, setProject] = useState('all')
   const [period, setPeriod] = useState<Period>('this-month')
 
@@ -63,6 +64,7 @@ export function MoneyTransactionsPage() {
       .filter((entry) => {
         if (direction !== 'all' && entry.direction !== direction) return false
         if (method !== 'all' && entry.method !== method) return false
+        if (accountFilter !== 'all' && (entry.accountId ?? '') !== accountFilter) return false
         if (project !== 'all' && entry.projectId !== project) return false
         if (range && (entry.date < range.from || entry.date >= range.to)) return false
         if (!needle) return true
@@ -79,7 +81,7 @@ export function MoneyTransactionsPage() {
         return haystack.includes(needle)
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
-  }, [entries, direction, method, project, period, query])
+  }, [entries, direction, method, accountFilter, project, period, query])
 
   const groups = useMemo(() => groupByDate(filtered), [filtered])
   const totalIn = filtered.filter((entry) => entry.direction === 'in').reduce((total, entry) => total + entry.amount, 0)
@@ -88,6 +90,7 @@ export function MoneyTransactionsPage() {
     query.trim() !== '' ||
     direction !== 'all' ||
     method !== 'all' ||
+    accountFilter !== 'all' ||
     project !== 'all' ||
     period !== 'this-month'
 
@@ -168,6 +171,18 @@ export function MoneyTransactionsPage() {
             ]}
           />
 
+          {accounts.length > 0 ? (
+            <FilterSelect
+              label="Account"
+              value={accountFilter}
+              onChange={setAccountFilter}
+              options={[
+                { value: 'all', label: 'All accounts' },
+                ...accounts.map((acc) => ({ value: acc.id, label: acc.name })),
+              ]}
+            />
+          ) : null}
+
           <FilterSelect
             label="Project"
             value={project}
@@ -194,6 +209,7 @@ export function MoneyTransactionsPage() {
                 setQuery('')
                 setDirection('all')
                 setMethod('all')
+                setAccountFilter('all')
                 setProject('all')
                 setPeriod('this-month')
               }}

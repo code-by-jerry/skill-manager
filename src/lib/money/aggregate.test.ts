@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Loan, MoneyEntry } from '../../data/money/types'
+import type { BankAccount, Loan, MoneyEntry } from '../../data/money/types'
 import { parseISODate } from '../date'
 import {
+  accountBalances,
   categoryMatrix,
   compareEntriesWithinDay,
   dailySeries,
@@ -27,6 +28,9 @@ function makeEntry(overrides: Partial<MoneyEntry> = {}): MoneyEntry {
     kind: overrides.kind ?? 'expense',
     category: overrides.category,
     method: overrides.method ?? 'upi',
+    upiApp: overrides.upiApp,
+    accountId: overrides.accountId,
+    transferPairId: overrides.transferPairId,
     amount: overrides.amount ?? 100,
     note: overrides.note,
     person: overrides.person,
@@ -217,5 +221,43 @@ describe('money/aggregate', () => {
         daysAway: 3,
       },
     ])
+  })
+
+  it('computes accountBalances including self-transfers while keeping transfers out of income/expense', () => {
+    const accounts: BankAccount[] = [
+      {
+        id: 'acc-hdfc',
+        name: 'HDFC Primary',
+        type: 'bank',
+        openingBalance: 10000,
+        linkedUpiApp: 'gpay',
+        createdAt: '2026-11-01T00:00:00Z',
+      },
+      {
+        id: 'acc-paytm',
+        name: 'SBI Secondary',
+        type: 'bank',
+        openingBalance: 2000,
+        linkedUpiApp: 'paytm',
+        createdAt: '2026-11-01T00:00:00Z',
+      },
+    ]
+
+    const entries: MoneyEntry[] = [
+      makeEntry({ id: 'e1', direction: 'in', kind: 'salary', amount: 50000, accountId: 'acc-hdfc' }),
+      makeEntry({ id: 'e2', direction: 'out', kind: 'expense', category: 'food', amount: 500, accountId: 'acc-hdfc', upiApp: 'gpay' }),
+      makeEntry({ id: 'e3', direction: 'out', kind: 'transfer', amount: 5000, accountId: 'acc-hdfc', transferPairId: 'tr-1' }),
+      makeEntry({ id: 'e4', direction: 'in', kind: 'transfer', amount: 5000, accountId: 'acc-paytm', transferPairId: 'tr-1' }),
+    ]
+
+    const totals = totalsFor(entries)
+    expect(totals.in).toBe(50000)
+    expect(totals.out).toBe(500)
+    expect(totals.income).toBe(50000)
+    expect(totals.expense).toBe(500)
+
+    const balances = accountBalances(accounts, entries)
+    expect(balances.find((b) => b.account.id === 'acc-hdfc')?.balance).toBe(54500)
+    expect(balances.find((b) => b.account.id === 'acc-paytm')?.balance).toBe(7000)
   })
 })

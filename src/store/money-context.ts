@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react'
 import type {
+  BankAccount,
+  BankAccountDraft,
   Loan,
   LoanDraft,
   MoneyDirection,
@@ -10,6 +12,15 @@ import type {
   RecurringDraft,
   RecurringEntry,
 } from '../data/money/types'
+
+export interface TransferDraft {
+  fromAccountId: string
+  toAccountId: string
+  amount: number
+  method: MoneyMethod
+  date: string
+  note?: string
+}
 
 export type MoneyStatus = 'loading' | 'ready' | 'error'
 
@@ -31,6 +42,7 @@ export interface MoneyComposerState {
 export interface MoneyContextValue {
   status: MoneyStatus
   entries: MoneyEntry[]
+  accounts: BankAccount[]
   loans: Loan[]
   recurring: RecurringEntry[]
   loadingOlder: boolean
@@ -41,6 +53,10 @@ export interface MoneyContextValue {
   addEntry: (draft: MoneyEntryDraft) => void
   updateEntry: (entryId: string, draft: MoneyEntryDraft) => void
   deleteEntry: (entryId: string) => void
+  addAccount: (draft: BankAccountDraft) => void
+  updateAccount: (accountId: string, draft: BankAccountDraft) => void
+  deleteAccount: (accountId: string) => void
+  transferBetweenAccounts: (draft: TransferDraft) => void
   addLoan: (draft: LoanDraft) => void
   updateLoan: (loanId: string, draft: LoanDraft) => void
   deleteLoan: (loanId: string) => void

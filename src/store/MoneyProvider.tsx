@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
+import { accountsApi } from '../data/money/accountsRepository'
 import { loansApi } from '../data/money/loansRepository'
 import { recurringApi } from '../data/money/recurringRepository'
 import { defaultMoneyWindowStart, moneyApi } from '../data/money/repository'
-import type { Loan, MoneyEntry, RecurringEntry } from '../data/money/types'
+import type { BankAccount, Loan, MoneyEntry, RecurringEntry } from '../data/money/types'
 import { monthKey, toISODate } from '../lib/date'
 import { canMarkLoanEmiPaid, clampedMonthDate } from '../lib/money/loans'
 import { useAuth } from './auth-context'
@@ -43,6 +44,7 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
   const [windowStart] = useState(() => defaultMoneyWindowStart())
   const [recentEntries, setRecentEntries] = useState<MoneyEntry[]>([])
   const [olderEntries, setOlderEntries] = useState<MoneyEntry[]>([])
+  const [accounts, setAccounts] = useState<BankAccount[]>([])
   const [loans, setLoans] = useState<Loan[]>([])
   const [recurring, setRecurring] = useState<RecurringEntry[]>([])
   const [entriesStatus, setEntriesStatus] = useState<MoneyStatus>('loading')
@@ -90,10 +92,16 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
       },
     )
 
+    const unsubAccounts = accountsApi.subscribe(
+      (loaded) => setAccounts(loaded),
+      () => {},
+    )
+
     return () => {
       unsubEntries()
       unsubLoans()
       unsubRecurring()
+      unsubAccounts()
     }
   }, [uid, windowStart, retryKey])
 
@@ -159,6 +167,8 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
         kind: draft.kind,
         category: draft.kind === 'expense' ? draft.category : undefined,
         method: draft.method,
+        upiApp: draft.method === 'upi' && draft.upiApp ? draft.upiApp : undefined,
+        accountId: draft.accountId || undefined,
         amount: Math.max(1, Math.round(draft.amount)),
         note: draft.note.trim() || undefined,
         person: draft.person.trim() || undefined,
@@ -198,6 +208,8 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
         kind: draft.kind,
         category: draft.kind === 'expense' ? draft.category : undefined,
         method: draft.method,
+        upiApp: draft.method === 'upi' && draft.upiApp ? draft.upiApp : undefined,
+        accountId: draft.accountId || undefined,
         amount: Math.max(1, Math.round(draft.amount)),
         note: draft.note.trim() || undefined,
         person: draft.person.trim() || undefined,
@@ -442,6 +454,8 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
         direction: draft.direction,
         category: draft.kind === 'expense' ? draft.category : undefined,
         method: draft.method,
+        upiApp: draft.method === 'upi' && draft.upiApp ? draft.upiApp : undefined,
+        accountId: draft.accountId || undefined,
         amount: Math.max(1, Math.round(draft.amount)),
         note: draft.note.trim() || undefined,
         person: draft.person.trim() || undefined,
@@ -472,6 +486,8 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
         direction: draft.direction,
         category: draft.kind === 'expense' ? draft.category : undefined,
         method: draft.method,
+        upiApp: draft.method === 'upi' && draft.upiApp ? draft.upiApp : undefined,
+        accountId: draft.accountId || undefined,
         amount: Math.max(1, Math.round(draft.amount)),
         note: draft.note.trim() || undefined,
         person: draft.person.trim() || undefined,
@@ -599,10 +615,146 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [openComposer, pathname])
 
+  const addAccount = useCallback<MoneyContextValue['addAccount']>(
+    (draft) => {
+      const name = draft.name.trim()
+      if (!name) return
+
+      const created: BankAccount = {
+        id: `acc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        bankName: draft.bankName?.trim() || undefined,
+        type: draft.type,
+        last4: draft.last4?.trim() || undefined,
+        openingBalance: Math.max(0, Math.round(draft.openingBalance || 0)),
+        linkedUpiApp: draft.linkedUpiApp || undefined,
+        isDefault: Boolean(draft.isDefault),
+        createdAt: new Date().toISOString(),
+      }
+
+      const previous = accounts
+      const next = created.isDefault
+        ? [...accounts.map((a) => ({ ...a, isDefault: false })), created]
+        : [...accounts, created]
+      setAccounts(next)
+
+      void accountsApi.add(created).catch(() => {
+        setAccounts(previous)
+        notify('Could not add account. Changes reverted.', 'error')
+      })
+    },
+    [accounts, notify],
+  )
+
+  const updateAccount = useCallback<MoneyContextValue['updateAccount']>(
+    (accountId, draft) => {
+      const previous = accounts.find((a) => a.id === accountId)
+      const name = draft.name.trim()
+      if (!previous || !name) return
+
+      const updated: BankAccount = {
+        ...previous,
+        name,
+        bankName: draft.bankName?.trim() || undefined,
+        type: draft.type,
+        last4: draft.last4?.trim() || undefined,
+        openingBalance: Math.max(0, Math.round(draft.openingBalance || 0)),
+        linkedUpiApp: draft.linkedUpiApp || undefined,
+        isDefault: Boolean(draft.isDefault),
+      }
+
+      const prevList = accounts
+      setAccounts((current) =>
+        current.map((a) => {
+          if (a.id === accountId) return updated
+          return updated.isDefault ? { ...a, isDefault: false } : a
+        }),
+      )
+
+      void accountsApi.update(updated).catch(() => {
+        setAccounts(prevList)
+        notify('Could not update account. Changes reverted.', 'error')
+      })
+    },
+    [accounts, notify],
+  )
+
+  const deleteAccount = useCallback<MoneyContextValue['deleteAccount']>(
+    (accountId) => {
+      const previous = accounts
+      setAccounts((current) => current.filter((a) => a.id !== accountId))
+      void accountsApi.remove(accountId).catch(() => {
+        setAccounts(previous)
+        notify('Could not delete account.', 'error')
+      })
+    },
+    [accounts, notify],
+  )
+
+  const transferBetweenAccounts = useCallback<MoneyContextValue['transferBetweenAccounts']>(
+    (draft) => {
+      const amount = Math.max(1, Math.round(draft.amount))
+      if (!draft.fromAccountId || !draft.toAccountId || draft.fromAccountId === draft.toAccountId) {
+        return
+      }
+      const fromAcc = accounts.find((a) => a.id === draft.fromAccountId)
+      const toAcc = accounts.find((a) => a.id === draft.toAccountId)
+      const pairId = `tr-${Date.now().toString(36)}`
+      const nowIso = new Date().toISOString()
+      const baseNote = draft.note?.trim()
+
+      const outEntry: MoneyEntry = {
+        id: `${pairId}-out`,
+        date: draft.date,
+        direction: 'out',
+        kind: 'transfer',
+        method: draft.method,
+        accountId: draft.fromAccountId,
+        transferPairId: pairId,
+        amount,
+        note: baseNote || (toAcc ? `To ${toAcc.name}` : 'Transfer out'),
+        createdAt: nowIso,
+      }
+      const inEntry: MoneyEntry = {
+        id: `${pairId}-in`,
+        date: draft.date,
+        direction: 'in',
+        kind: 'transfer',
+        method: draft.method,
+        accountId: draft.toAccountId,
+        transferPairId: pairId,
+        amount,
+        note: baseNote || (fromAcc ? `From ${fromAcc.name}` : 'Transfer in'),
+        createdAt: nowIso,
+      }
+
+      if (draft.date >= windowStart) {
+        setRecentEntries((current) => sortEntries([...current, outEntry, inEntry]))
+      } else {
+        setOlderEntries((current) => sortEntries([...current, outEntry, inEntry]))
+      }
+
+      void accountsApi.transfer(outEntry, inEntry).catch(() => {
+        if (draft.date >= windowStart) {
+          setRecentEntries((current) =>
+            current.filter((item) => item.id !== outEntry.id && item.id !== inEntry.id),
+          )
+        } else {
+          setOlderEntries((current) =>
+            current.filter((item) => item.id !== outEntry.id && item.id !== inEntry.id),
+          )
+        }
+        notify('Could not record transfer. Changes reverted.', 'error')
+      })
+    },
+    [accounts, windowStart, notify],
+  )
+
   const value = useMemo(
     () => ({
       status,
       entries,
+      accounts,
       loans,
       recurring,
       loadingOlder,
@@ -613,6 +765,10 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
       addEntry,
       updateEntry,
       deleteEntry,
+      addAccount,
+      updateAccount,
+      deleteAccount,
+      transferBetweenAccounts,
       addLoan,
       updateLoan,
       deleteLoan,
@@ -628,6 +784,7 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
     [
       status,
       entries,
+      accounts,
       loans,
       recurring,
       loadingOlder,
@@ -638,6 +795,10 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
       addEntry,
       updateEntry,
       deleteEntry,
+      addAccount,
+      updateAccount,
+      deleteAccount,
+      transferBetweenAccounts,
       addLoan,
       updateLoan,
       deleteLoan,

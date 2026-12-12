@@ -51,5 +51,6 @@ All planned **Phase A–G** work is complete. Post-G UI/UX updates completed:
 - Added custom hex project color picker (`src/components/projects/AddProjectDialog.tsx`, `src/lib/projects/meta.ts`) and full-viewport `ModalPortal` for all modals/drawers.
 - Added lightweight, fail-safe **Projects + Money AI** (`api/ai.ts` Groq proxy verified via Firebase ID token, `src/lib/ai/client.ts`, `src/lib/ai/parsers.ts`, `JamAiSheet`, Rewrite / Suggest subtasks / Quick-fill bars gated by `VITE_AI_ENABLED=true`). Study remains excluded from AI.
 - Added **Super Admin + Dynamic Admins** (`admins/{email}` collection, `WorkspaceAdminsSection` in Settings) and **Organizations** (`organizations/{id}` collection, org filtering across Projects/Board/My Tasks, 1-tap Gmail suggestions + confirmed "Add all org members" in `ProjectTeamDialog`).
+- Added **Bank Accounts, UPI App Linking (`GPay / Paytm / PhonePe`), & Self-Transfer** (`/money/accounts`, `users/{uid}/accounts/{id}`, live client-side balances in `aggregate.ts`, auto-linked UPI/bank selection in `MoneyComposer`, Account filter in `MoneyTransactionsPage`).
 
 Walk through the Owner checklist in [`PHASE_G_PLAN.md`](PHASE_G_PLAN.md) (publish rendered `firestore.rules.publish`, test with Owner + Invited Member + Stranger accounts, and verify [`MOBILE_DARK_CHECKLIST.md`](MOBILE_DARK_CHECKLIST.md) on a phone).

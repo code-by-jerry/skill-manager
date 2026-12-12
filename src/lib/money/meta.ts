@@ -23,11 +23,13 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import type { BadgeTone } from '../../components/ui/badge'
 import type {
+  BankAccountType,
   MoneyDirection,
   MoneyKind,
   MoneyKindGroup,
   MoneyMethod,
   SpendCategory,
+  UpiApp,
 } from '../../data/money/types'
 
 export const kindMeta: Record<
@@ -49,6 +51,7 @@ export const kindMeta: Record<
   'loan-repaid': { label: 'Loan repaid', direction: 'out', group: 'payable', tone: 'warning' },
   'borrowed-repaid': { label: 'Borrowed repaid', direction: 'out', group: 'payable', tone: 'warning' },
   investment: { label: 'Investment', direction: 'out', group: 'transfer', tone: 'accent' },
+  transfer: { label: 'Self transfer', direction: 'out', group: 'transfer', tone: 'neutral' },
 }
 
 export const categoryMeta: Record<SpendCategory, { label: string; icon: LucideIcon }> = {
@@ -72,6 +75,24 @@ export const methodMeta: Record<MoneyMethod, { label: string; icon: LucideIcon }
   bank: { label: 'Bank', icon: Landmark },
   card: { label: 'Card', icon: CreditCard },
 }
+
+export const upiAppMeta: Record<UpiApp, { label: string }> = {
+  gpay: { label: 'GPay' },
+  paytm: { label: 'Paytm' },
+  phonepe: { label: 'PhonePe' },
+  other: { label: 'Other UPI' },
+}
+
+export const upiApps: UpiApp[] = ['gpay', 'paytm', 'phonepe', 'other']
+
+export const accountTypeMeta: Record<BankAccountType, { label: string; icon: LucideIcon }> = {
+  bank: { label: 'Bank', icon: Landmark },
+  cash: { label: 'Cash', icon: Banknote },
+  card: { label: 'Card', icon: CreditCard },
+  wallet: { label: 'Wallet', icon: Wallet },
+}
+
+export const accountTypes: BankAccountType[] = ['bank', 'cash', 'card', 'wallet']
 
 export const kindIcons: Record<MoneyKindGroup, LucideIcon> = {
   income: Briefcase,
