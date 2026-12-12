@@ -2,6 +2,7 @@ import { AlertTriangle } from 'lucide-react'
 import { useRef } from 'react'
 import { cn } from '../../lib/cn'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from './modal-portal'
 
 export function ConfirmDialog({
   title,
@@ -24,8 +25,9 @@ export function ConfirmDialog({
   useDialogFocus(dialogRef, true, onCancel)
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center p-4"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 grid place-items-center p-4"
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -81,5 +83,6 @@ export function ConfirmDialog({
         </div>
       </div>
     </div>
+    </ModalPortal>
   )
 }

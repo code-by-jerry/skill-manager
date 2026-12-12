@@ -4,6 +4,7 @@ import type { Skill, SkillDraft, SkillLevel } from '../../data/types'
 import { cn } from '../../lib/cn'
 import { addDays, toISODate } from '../../lib/date'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 import { useClock } from '../../store/clock-context'
 
 const fieldClass =
@@ -67,8 +68,9 @@ export function SkillDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center p-4"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 grid place-items-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="skill-dialog-title"
@@ -185,5 +187,6 @@ export function SkillDialog({
         </form>
       </div>
     </div>
+    </ModalPortal>
   )
 }

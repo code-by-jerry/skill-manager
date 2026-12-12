@@ -10,6 +10,7 @@ import {
   projectStatusMeta,
 } from '../../lib/projects/meta'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 import { useClock } from '../../store/clock-context'
 
 const fieldClass =
@@ -58,8 +59,9 @@ export function AddProjectDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center p-4"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 grid place-items-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-project-title"
@@ -220,5 +222,6 @@ export function AddProjectDialog({
         </form>
       </div>
     </div>
+    </ModalPortal>
   )
 }

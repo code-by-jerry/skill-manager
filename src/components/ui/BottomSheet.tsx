@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { useRef, type ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from './modal-portal'
 
 function BottomSheetPanel({
   onClose,
@@ -22,8 +23,9 @@ function BottomSheetPanel({
   useDialogFocus(panelRef, true, onClose)
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="bottom-sheet-title"
@@ -79,6 +81,7 @@ function BottomSheetPanel({
         {footer ? <footer className="border-t border-line/70 px-5 py-3">{footer}</footer> : null}
       </div>
     </div>
+    </ModalPortal>
   )
 }
 

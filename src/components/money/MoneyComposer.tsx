@@ -21,6 +21,7 @@ import {
 } from '../../lib/money/meta'
 import { isOwnedProject } from '../../lib/projects/shared'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 import { useAuth } from '../../store/auth-context'
 import { useClock } from '../../store/clock-context'
 import { useComposer } from '../../store/composer-context'
@@ -160,8 +161,9 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
   }`
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-stretch sm:justify-end"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 flex items-end justify-center sm:items-stretch sm:justify-end"
       role="dialog"
       aria-modal="true"
       aria-labelledby="money-composer-title"
@@ -431,6 +433,7 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
         </form>
       </div>
     </div>
+    </ModalPortal>
   )
 }
 

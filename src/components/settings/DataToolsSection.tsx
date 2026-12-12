@@ -20,6 +20,7 @@ import {
   type ProjectMigrationPreview,
 } from '../../data/projects/migration'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 import { useComposer } from '../../store/composer-context'
 import { Badge } from '../ui/badge'
 import { Card, CardHeader } from '../ui/card'
@@ -52,9 +53,10 @@ function ClearAllDialog({
   })
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center p-4"
-      role="alertdialog"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 grid place-items-center p-4"
+        role="alertdialog"
       aria-modal="true"
       aria-labelledby="clear-all-title"
     >
@@ -128,6 +130,7 @@ function ClearAllDialog({
         </div>
       </div>
     </div>
+    </ModalPortal>
   )
 }
 
@@ -168,11 +171,12 @@ function BrowserImportDialog({
   ]
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="browser-import-title"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 grid place-items-center p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="browser-import-title"
     >
       <button
         type="button"
@@ -291,6 +295,7 @@ function BrowserImportDialog({
         </div>
       </div>
     </div>
+    </ModalPortal>
   )
 }
 

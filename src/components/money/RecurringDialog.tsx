@@ -18,6 +18,7 @@ import {
   needsPerson,
 } from '../../lib/money/meta'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 import { useProjects } from '../../store/projects-context'
 
 const fieldClass =
@@ -129,8 +130,9 @@ export function RecurringDialog({ item, onClose, onSave }: RecurringDialogProps)
   const kinds = orderedKinds(draft.direction)
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 flex justify-end"
       role="dialog"
       aria-modal="true"
       aria-labelledby="recurring-dialog-title"
@@ -367,5 +369,6 @@ export function RecurringDialog({ item, onClose, onSave }: RecurringDialogProps)
         </form>
       </div>
     </div>
+    </ModalPortal>
   )
 }

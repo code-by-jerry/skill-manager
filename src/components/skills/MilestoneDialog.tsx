@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Milestone, MilestoneDraft } from '../../data/types'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
@@ -56,8 +57,9 @@ export function MilestoneDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center p-4"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 grid place-items-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="milestone-dialog-title"
@@ -149,5 +151,6 @@ export function MilestoneDialog({
         </form>
       </div>
     </div>
+    </ModalPortal>
   )
 }

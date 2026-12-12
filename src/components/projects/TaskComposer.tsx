@@ -18,6 +18,7 @@ import {
   parseEstimateInput,
 } from '../../lib/projects/task-utils'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 import { useAuth } from '../../store/auth-context'
 import { useProjects } from '../../store/projects-context'
 import { useOptionalStudy } from '../../store/study-context'
@@ -216,7 +217,7 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
   }
 
   return (
-    <>
+    <ModalPortal>
       <div
         className="fixed inset-0 z-50 flex items-end justify-center sm:items-stretch sm:justify-end"
         role="dialog"
@@ -669,7 +670,7 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
           onCancel={() => setConfirmDelete(false)}
         />
       ) : null}
-    </>
+    </ModalPortal>
   )
 }
 

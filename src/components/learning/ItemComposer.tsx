@@ -11,6 +11,7 @@ import { cn } from '../../lib/cn'
 import { itemTypeMeta, statusMeta } from '../../lib/item-meta'
 import { detectSource, type DetectedSource } from '../../lib/source'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 import { useComposer } from '../../store/composer-context'
 import { useStudy } from '../../store/study-context'
 import { Checkbox } from '../ui/checkbox'
@@ -136,8 +137,9 @@ function ItemComposerPanel({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-stretch sm:justify-end"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 flex items-end justify-center sm:items-stretch sm:justify-end"
       role="dialog"
       aria-modal="true"
       aria-labelledby="composer-title"
@@ -437,6 +439,7 @@ function ItemComposerPanel({
         </form>
       </div>
     </div>
+    </ModalPortal>
   )
 }
 

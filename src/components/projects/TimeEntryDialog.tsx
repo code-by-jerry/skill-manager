@@ -6,6 +6,7 @@ import { cn } from '../../lib/cn'
 import { formatDuration } from '../../lib/format'
 import { parseTimeDurationInput } from '../../lib/projects/time-utils'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 import { useClock } from '../../store/clock-context'
 import { useToast } from '../../store/toast-context'
 
@@ -109,8 +110,9 @@ export function TimeEntryDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center p-4"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 grid place-items-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="time-entry-title"
@@ -236,5 +238,6 @@ export function TimeEntryDialog({
         </form>
       </div>
     </div>
+    </ModalPortal>
   )
 }

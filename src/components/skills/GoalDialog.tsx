@@ -4,6 +4,7 @@ import type { GoalSummary, Skill, StudyGoalDraft } from '../../data/types'
 import { cn } from '../../lib/cn'
 import { addDays, toISODate } from '../../lib/date'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 import { useClock } from '../../store/clock-context'
 import { Checkbox } from '../ui/checkbox'
 
@@ -74,8 +75,9 @@ export function GoalDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center p-4"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 grid place-items-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="goal-dialog-title"
@@ -214,5 +216,6 @@ export function GoalDialog({
         </form>
       </div>
     </div>
+    </ModalPortal>
   )
 }

@@ -9,6 +9,7 @@ import {
   validateTeamMemberCandidate,
 } from '../../lib/projects/shared'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 import { useAuth } from '../../store/auth-context'
 import { useProjects } from '../../store/projects-context'
 import { useToast } from '../../store/toast-context'
@@ -267,8 +268,9 @@ export function ProjectTeamDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center p-4"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 grid place-items-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="project-team-title"
@@ -490,5 +492,6 @@ export function ProjectTeamDialog({
         )}
       </div>
     </div>
+    </ModalPortal>
   )
 }

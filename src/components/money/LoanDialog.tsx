@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import type { Loan, LoanDraft, LoanStatus } from '../../data/money/types'
 import { cn } from '../../lib/cn'
 import { useDialogFocus } from '../../lib/useDialogFocus'
+import { ModalPortal } from '../ui/modal-portal'
 import { useClock } from '../../store/clock-context'
 
 const fieldClass =
@@ -117,8 +118,9 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end"
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-50 flex justify-end"
       role="dialog"
       aria-modal="true"
       aria-labelledby="loan-dialog-title"
@@ -337,5 +339,6 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
         </form>
       </div>
     </div>
+    </ModalPortal>
   )
 }
