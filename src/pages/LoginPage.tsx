@@ -75,7 +75,7 @@ export function LoginPage() {
                 Sign in to Daily Jam
               </h1>
               <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
-                Study, money and projects in one calm place. Access is limited to allow-listed
+                Projects, money and study in one calm place. Access is limited to allow-listed
                 Google accounts.
               </p>
 

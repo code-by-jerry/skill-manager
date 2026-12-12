@@ -323,7 +323,7 @@ export function SettingsPage() {
       <Card className="mt-4">
         <CardHeader
           title="Cloud sync"
-          description="Study, Money and Projects sync with Cloud Firestore via your Google account."
+          description="Projects, Money and Study sync with Cloud Firestore via your Google account."
           action={
             <Badge tone={online ? 'success' : 'warning'}>
               {online ? 'Online' : 'Offline'}

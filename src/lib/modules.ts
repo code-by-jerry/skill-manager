@@ -44,57 +44,76 @@ export interface WorkspaceModule {
   items: ModuleNavItem[]
 }
 
-export const modules: WorkspaceModule[] = [
-  {
-    id: 'study',
-    label: 'Study',
-    tagline: 'Study & upskilling',
-    base: '/study',
-    items: [
-      { to: '/study', label: 'Dashboard', icon: LayoutDashboard, end: true },
-      { to: '/learning', label: 'My Learning', icon: Library, countKey: 'learning' },
-      { to: '/skills', label: 'Skills', icon: Sparkles },
-      { to: '/bookmarks', label: 'Bookmarks', icon: Bookmark, countKey: 'bookmarks' },
-      { to: '/archive', label: 'Archive', icon: Archive, countKey: 'archived' },
-      { to: '/activity', label: 'Activity', icon: History },
-    ],
-  },
-  {
-    id: 'money',
-    label: 'Money',
-    tagline: 'Daily account book',
-    base: '/money',
-    items: [
-      { to: '/money', label: 'Overview', icon: Wallet, end: true },
-      { to: '/money/transactions', label: 'Transactions', icon: Receipt },
-      { to: '/money/daily', label: 'Daily', icon: CalendarDays },
-      { to: '/money/weekly', label: 'Weekly', icon: CalendarRange },
-      { to: '/money/monthly', label: 'Monthly', icon: Calendar },
-      { to: '/money/loans', label: 'Loans', icon: Landmark },
-      { to: '/money/recurring', label: 'Recurring', icon: Repeat },
-      { to: '/money/reports', label: 'Reports', icon: TrendingUp },
-    ],
-  },
-  {
-    id: 'projects',
-    label: 'Projects',
-    tagline: 'Projects & tasks',
-    base: '/projects',
-    items: [
-      { to: '/projects', label: 'Projects', icon: FolderKanban, end: true },
-      { to: '/projects/board', label: 'Board', icon: ListChecks },
-      { to: '/projects/tasks', label: 'My Tasks', icon: CheckSquare },
-      { to: '/projects/planner', label: 'Planner', icon: CalendarCheck2 },
-      { to: '/projects/time', label: 'Time', icon: Clock },
-      { to: '/projects/inbox', label: 'Inbox', icon: Inbox, countKey: 'inbox' },
-      { to: '/projects/workload', label: 'Workload', icon: Gauge, managerOnly: true },
-      { to: '/projects/reports', label: 'Reports', icon: BarChart3 },
-    ],
-  },
-]
+const projectsModule: WorkspaceModule = {
+  id: 'projects',
+  label: 'Projects',
+  tagline: 'Projects & tasks',
+  base: '/projects',
+  items: [
+    { to: '/projects', label: 'Projects', icon: FolderKanban, end: true },
+    { to: '/projects/board', label: 'Board', icon: ListChecks },
+    { to: '/projects/tasks', label: 'My Tasks', icon: CheckSquare },
+    { to: '/projects/planner', label: 'Planner', icon: CalendarCheck2 },
+    { to: '/projects/time', label: 'Time', icon: Clock },
+    { to: '/projects/inbox', label: 'Inbox', icon: Inbox, countKey: 'inbox' },
+    { to: '/projects/workload', label: 'Workload', icon: Gauge, managerOnly: true },
+    { to: '/projects/reports', label: 'Reports', icon: BarChart3 },
+  ],
+}
+
+const moneyModule: WorkspaceModule = {
+  id: 'money',
+  label: 'Money',
+  tagline: 'Daily account book',
+  base: '/money',
+  items: [
+    { to: '/money', label: 'Overview', icon: Wallet, end: true },
+    { to: '/money/transactions', label: 'Transactions', icon: Receipt },
+    { to: '/money/daily', label: 'Daily', icon: CalendarDays },
+    { to: '/money/weekly', label: 'Weekly', icon: CalendarRange },
+    { to: '/money/monthly', label: 'Monthly', icon: Calendar },
+    { to: '/money/loans', label: 'Loans', icon: Landmark },
+    { to: '/money/recurring', label: 'Recurring', icon: Repeat },
+    { to: '/money/reports', label: 'Reports', icon: TrendingUp },
+  ],
+}
+
+const studyModule: WorkspaceModule = {
+  id: 'study',
+  label: 'Study',
+  tagline: 'Study & upskilling',
+  base: '/study',
+  items: [
+    { to: '/study', label: 'Dashboard', icon: LayoutDashboard, end: true },
+    { to: '/learning', label: 'My Learning', icon: Library, countKey: 'learning' },
+    { to: '/skills', label: 'Skills', icon: Sparkles },
+    { to: '/bookmarks', label: 'Bookmarks', icon: Bookmark, countKey: 'bookmarks' },
+    { to: '/archive', label: 'Archive', icon: Archive, countKey: 'archived' },
+    { to: '/activity', label: 'Activity', icon: History },
+  ],
+}
+
+export const modules: WorkspaceModule[] = [projectsModule, moneyModule, studyModule]
+
+export function moduleById(id: ModuleId): WorkspaceModule {
+  return modules.find((module) => module.id === id) ?? projectsModule
+}
 
 export function moduleForPath(pathname: string): WorkspaceModule {
-  if (pathname === '/money' || pathname.startsWith('/money/')) return modules[1]
-  if (pathname === '/projects' || pathname.startsWith('/projects/')) return modules[2]
+  if (pathname === '/money' || pathname.startsWith('/money/')) return moneyModule
+  if (
+    pathname === '/study' ||
+    pathname.startsWith('/study/') ||
+    pathname === '/learning' ||
+    pathname === '/skills' ||
+    pathname.startsWith('/skills/') ||
+    pathname === '/bookmarks' ||
+    pathname === '/archive' ||
+    pathname === '/activity' ||
+    pathname === '/share'
+  ) {
+    return studyModule
+  }
+  if (pathname === '/projects' || pathname.startsWith('/projects/')) return projectsModule
   return modules[0]
 }

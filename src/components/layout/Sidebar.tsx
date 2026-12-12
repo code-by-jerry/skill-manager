@@ -1,7 +1,7 @@
 import { LogOut, Settings } from 'lucide-react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { cn } from '../../lib/cn'
-import { moduleForPath, modules } from '../../lib/modules'
+import { moduleById, moduleForPath, modules } from '../../lib/modules'
 import { isProjectManager } from '../../lib/projects/shared'
 import { useAuth } from '../../store/auth-context'
 import { useProjects } from '../../store/projects-context'
@@ -24,7 +24,7 @@ export function Sidebar() {
   const { user, isFullUser, signOut } = useAuth()
   const { pathname } = useLocation()
   const detected = moduleForPath(pathname)
-  const active = isFullUser ? detected : modules[2]
+  const active = isFullUser ? detected : moduleById('projects')
   const profile = study?.dashboard?.profile
   const isManagerAnywhere = projects.some((p) => isProjectManager(p, user?.email, user?.uid))
   const unread = {

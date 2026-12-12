@@ -162,9 +162,9 @@ function BrowserImportDialog({
     storageKey: string
     info: BrowserImportPreview['study' | 'money' | 'projects']
   }> = [
-    { key: 'study', title: 'Study', storageKey: 'loop-study-v1', info: preview.study },
-    { key: 'money', title: 'Money', storageKey: 'loop-money-v1', info: preview.money },
     { key: 'projects', title: 'Projects', storageKey: 'loop-projects-v1', info: preview.projects },
+    { key: 'money', title: 'Money', storageKey: 'loop-money-v1', info: preview.money },
+    { key: 'study', title: 'Study', storageKey: 'loop-study-v1', info: preview.study },
   ]
 
   return (
@@ -458,7 +458,7 @@ export function DataToolsSection() {
               Sample data
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted">
-              Populate Study, Money and Projects with demo records, or remove only those marked as
+              Populate Projects, Money and Study with demo records, or remove only those marked as
               demo.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -636,7 +636,7 @@ export function DataToolsSection() {
               Danger zone
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted">
-              Delete every cloud document for Study, Money and Projects under your account.
+              Delete every cloud document for Projects, Money and Study under your account.
             </p>
             <div className="mt-3">
               <button
@@ -658,7 +658,7 @@ export function DataToolsSection() {
           description={
             dialog.hasExisting
               ? 'Loading demo data will mix sample items, transactions and projects with your existing records. You can remove demo-tagged records later, or cancel now.'
-              : 'This writes sample Study, Money and Projects records to your cloud account so you can explore the app.'
+              : 'This writes sample Projects, Money and Study records to your cloud account so you can explore the app.'
           }
           confirmLabel={dialog.hasExisting ? 'Load anyway' : 'Load demo data'}
           confirmTone={dialog.hasExisting ? 'danger' : 'accent'}

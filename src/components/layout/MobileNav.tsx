@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom'
 import { cn } from '../../lib/cn'
-import { moduleForPath, modules } from '../../lib/modules'
+import { moduleById, moduleForPath } from '../../lib/modules'
 import { isProjectManager } from '../../lib/projects/shared'
 import { useAuth } from '../../store/auth-context'
 import { useProjects } from '../../store/projects-context'
@@ -9,7 +9,7 @@ export function MobileNav() {
   const { pathname } = useLocation()
   const { user, isFullUser } = useAuth()
   const { projects, inboxUnreadCount } = useProjects()
-  const active = isFullUser ? moduleForPath(pathname) : modules[2]
+  const active = isFullUser ? moduleForPath(pathname) : moduleById('projects')
   const isManagerAnywhere = projects.some((p) => isProjectManager(p, user?.email, user?.uid))
 
   return (
