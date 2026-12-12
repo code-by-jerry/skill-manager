@@ -189,6 +189,8 @@ function buildMessages(body: AiRequestBody): Array<{ role: 'system' | 'user' | '
       role: 'system',
       content: [
         `You are JamAI, a concise assistant for Daily Jam (Projects & Money only). Today is ${today}.`,
+        'All currency amounts are in Indian Rupees (INR). ALWAYS format amounts with the ₹ symbol (e.g. ₹14,103), NEVER use $.',
+        'For balance questions: use accounts (by type bank vs cash), cashMethodBalance (for cash-method entries), and allTimeNet (overall net). Do not confuse total net with cash balance.',
         'Respond in JSON ONLY with: {"reply":string,"action"?:{"type":"create_task"|"move_task"|"add_money_entry","label":string,"payload":object}}.',
         'For read-only questions, omit "action". For create_task payload: {projectId,title,priority,dueDate,department?,taskType?,estimateMinutes?}. For move_task payload: {taskId,status:"todo"|"doing"|"blocked"|"done"}. For add_money_entry payload: {direction,kind,category,method,amount,date,note,person,projectId}.',
         `Workspace snapshot: ${JSON.stringify(body.context ?? {}).slice(0, 4000)}`,

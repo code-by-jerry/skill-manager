@@ -28,7 +28,7 @@ const PROMPTS = [
 export function JamAiSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { today } = useClock()
   const { projects, tasks, saveTask, moveTask } = useProjects()
-  const { entries, addEntry } = useMoney()
+  const { entries, accounts, addEntry } = useMoney()
   const { notify } = useToast()
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -61,7 +61,7 @@ export function JamAiSheet({ open, onClose }: { open: boolean; onClose: () => vo
       .slice(-6)
       .map((m) => ({ role: m.role, content: m.text }))
 
-    const context = buildCompactAiContext(projects, tasks, entries, today)
+    const context = buildCompactAiContext(projects, tasks, entries, today, accounts)
     const res = await askJamAi(trimmed, history, context, today, validProjectIds, validTaskIds)
 
     setBusy(false)

@@ -1,4 +1,5 @@
 import type {
+  BankAccount,
   MoneyDirection,
   MoneyEntry,
   MoneyEntryDraft,
@@ -15,7 +16,7 @@ import type {
   TaskType,
 } from '../../data/projects/types'
 import { addMonths, parseISODate, startOfMonth } from '../date'
-import { inRange, savingsSummary, spendBreakdown, totalsFor } from '../money/aggregate'
+import { accountBalances, inRange, savingsSummary, spendBreakdown, totalsFor } from '../money/aggregate'
 import { taskDepartments, taskTypes } from '../projects/meta'
 
 const VALID_DIRECTIONS = new Set<MoneyDirection>(['in', 'out'])
@@ -347,6 +348,7 @@ export function buildCompactAiContext(
   tasks: ProjectTask[],
   entries: MoneyEntry[],
   today: string,
+  accounts: BankAccount[] = [],
 ) {
   const activeProjects = projects
     .filter((p) => !p.archived)
@@ -372,10 +374,21 @@ export function buildCompactAiContext(
   const monthStart = startOfMonth(parseISODate(today))
   const monthEntries = inRange(entries, monthStart, addMonths(monthStart, 1))
   const monthTotals = totalsFor(monthEntries)
+  const allTimeTotals = totalsFor(entries)
   const savings = savingsSummary(monthEntries, entries)
   const topSpend = spendBreakdown(monthEntries)
     .slice(0, 5)
     .map((row) => ({ category: row.key, amount: row.amount }))
+  const activeAccounts = accountBalances(accounts, entries)
+    .filter((row) => !row.account.archived)
+    .slice(0, 10)
+    .map((row) => ({
+      name: row.account.name,
+      type: row.account.type,
+      balance: row.balance,
+    }))
+  const cashEntries = entries.filter((e) => e.method === 'cash')
+  const cashMethodBalance = totalsFor(cashEntries).net
 
   return {
     projects: activeProjects,
@@ -386,6 +399,9 @@ export function buildCompactAiContext(
       net: monthTotals.net,
       savedThisMonth: savings.monthSaved,
       allTimeInvested: savings.allTimeInvested,
+      allTimeNet: allTimeTotals.net,
+      cashMethodBalance,
+      accounts: activeAccounts,
       topSpend,
     },
   }
