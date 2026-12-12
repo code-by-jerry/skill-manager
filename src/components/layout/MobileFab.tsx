@@ -20,10 +20,10 @@ function ProjectsOnlyFab() {
       type="button"
       onClick={() => openComposer()}
       aria-label="Add task"
-      className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-20 inline-flex h-12 items-center gap-2 rounded-full bg-accent px-4 text-[13.5px] font-semibold text-white shadow-lift transition-transform duration-150 hover:bg-accent-hover active:scale-95 lg:hidden dark:text-canvas"
+      title="Add task"
+      className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-20 grid size-12 place-items-center rounded-full bg-accent text-white shadow-lift transition-transform duration-150 hover:bg-accent-hover active:scale-95 lg:hidden dark:text-canvas"
     >
-      <Plus className="size-4.5" strokeWidth={2.3} aria-hidden="true" />
-      <span>Add task</span>
+      <Plus className="size-5" strokeWidth={2.3} aria-hidden="true" />
     </button>
   )
 }
@@ -62,36 +62,28 @@ function FullUserFab() {
         </button>
       ) : null}
 
-      {!composerOpen && !jamOpen && (addAction || aiEnabled) ? (
-        <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-20 flex items-center gap-2.5 lg:hidden">
-          {aiEnabled ? (
-            <button
-              type="button"
-              onClick={() => setJamOpen(true)}
-              aria-label="Open JamAI"
-              className={
-                addAction
-                  ? 'grid size-12 place-items-center rounded-full border border-line bg-surface text-accent shadow-lift transition-transform duration-150 hover:bg-soft active:scale-95'
-                  : 'inline-flex h-12 items-center gap-2 rounded-full border border-line bg-surface px-4 text-[13.5px] font-semibold text-ink shadow-lift transition-transform duration-150 hover:bg-soft active:scale-95'
-              }
-            >
-              <Sparkles className="size-4.5 text-accent" strokeWidth={2} aria-hidden="true" />
-              {addAction ? null : <span>JamAI</span>}
-            </button>
-          ) : null}
+      {aiEnabled && !composerOpen && !jamOpen ? (
+        <button
+          type="button"
+          onClick={() => setJamOpen(true)}
+          aria-label="Open JamAI"
+          title="Open JamAI"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-4 z-20 grid size-12 place-items-center rounded-full border border-line bg-surface text-accent shadow-lift transition-transform duration-150 hover:bg-soft active:scale-95 lg:hidden"
+        >
+          <Sparkles className="size-5 text-accent" strokeWidth={2} aria-hidden="true" />
+        </button>
+      ) : null}
 
-          {addAction ? (
-            <button
-              type="button"
-              onClick={addAction.onClick}
-              aria-label={addAction.label}
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-accent px-4 text-[13.5px] font-semibold text-white shadow-lift transition-transform duration-150 hover:bg-accent-hover active:scale-95 dark:text-canvas"
-            >
-              <Plus className="size-4.5" strokeWidth={2.3} aria-hidden="true" />
-              <span>{addAction.label}</span>
-            </button>
-          ) : null}
-        </div>
+      {!composerOpen && !jamOpen && addAction ? (
+        <button
+          type="button"
+          onClick={addAction.onClick}
+          aria-label={addAction.label}
+          title={addAction.label}
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-20 grid size-12 place-items-center rounded-full bg-accent text-white shadow-lift transition-transform duration-150 hover:bg-accent-hover active:scale-95 lg:hidden dark:text-canvas"
+        >
+          <Plus className="size-5" strokeWidth={2.3} aria-hidden="true" />
+        </button>
       ) : null}
 
       <JamAiSheet open={jamOpen} onClose={() => setJamOpen(false)} />
