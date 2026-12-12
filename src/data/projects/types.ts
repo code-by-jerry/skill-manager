@@ -1,6 +1,8 @@
 export type ProjectStatus = 'active' | 'paused' | 'done'
 
-export type ProjectColor = 'accent' | 'info' | 'success' | 'warning'
+export type PresetProjectColor = 'accent' | 'info' | 'success' | 'warning'
+
+export type ProjectColor = PresetProjectColor | (string & {})
 
 export type TeamRole = 'manager' | 'member'
 

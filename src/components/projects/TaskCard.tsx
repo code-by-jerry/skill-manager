@@ -4,8 +4,8 @@ import type { Project, ProjectTask } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
 import { formatDueDate, formatDuration } from '../../lib/format'
 import {
+  getProjectColor,
   isOverdue,
-  projectColorStyles,
   subtaskProgress,
   taskColumns,
   taskPriorityMeta,
@@ -50,7 +50,7 @@ export function TaskCard({
   const due = task.status === 'done' ? null : formatDueDate(task.dueDate)
   const overdue = task.status !== 'done' && isOverdue(task.dueDate, today)
   const subtasks = subtaskProgress(task)
-  const color = project ? projectColorStyles[project.color] : null
+  const color = project ? getProjectColor(project.color) : null
   const assigneeInitials = getMemberInitials(task.assigneeEmail, project?.team)
   const assigneeLabel = task.assigneeEmail
     ? getMemberDisplayName(task.assigneeEmail, project?.team)
@@ -111,7 +111,13 @@ export function TaskCard({
     >
       <div className="flex items-start justify-between gap-2">
         <span className="inline-flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-muted">
-          {color ? <span className={cn('size-1.5 shrink-0 rounded-full', color.dot)} aria-hidden="true" /> : null}
+          {color ? (
+            <span
+              className={cn('size-1.5 shrink-0 rounded-full', color.dot)}
+              style={color.dotStyle}
+              aria-hidden="true"
+            />
+          ) : null}
           {task.code ? <span className="shrink-0 font-mono text-ink-soft">{task.code}</span> : null}
           {project ? (
             <span className="truncate">{project.name}</span>

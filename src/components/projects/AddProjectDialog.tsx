@@ -1,20 +1,18 @@
 import { X } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
-import type { Project, ProjectColor, ProjectDraft, ProjectStatus } from '../../data/projects/types'
-import { cn } from '../../lib/cn'
+import type { Project, ProjectDraft, ProjectStatus } from '../../data/projects/types'
 import { addDays, toISODate } from '../../lib/date'
 import {
-  projectColorLabels,
-  projectColorStyles,
-  projectColors,
+  isHexColor,
   projectStatusMeta,
+  resolveProjectHex,
 } from '../../lib/projects/meta'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { ModalPortal } from '../ui/modal-portal'
 import { useClock } from '../../store/clock-context'
 
 const fieldClass =
-  'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
+  'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[16px] sm:text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
 
 const projectStatuses: ProjectStatus[] = ['active', 'paused', 'done']
 
@@ -30,7 +28,8 @@ export function AddProjectDialog({
   const { todayDate } = useClock()
   const [name, setName] = useState(project?.name ?? '')
   const [description, setDescription] = useState(project?.description === 'No description yet.' ? '' : (project?.description ?? ''))
-  const [color, setColor] = useState<ProjectColor>(project?.color ?? 'accent')
+  const [color, setColor] = useState<string>(() => resolveProjectHex(project?.color))
+  const [hexInput, setHexInput] = useState<string>(() => resolveProjectHex(project?.color))
   const [status, setStatus] = useState<ProjectStatus>(project?.status ?? 'active')
   const [dueDate, setDueDate] = useState(
     project ? (project.dueDate ?? '') : toISODate(addDays(todayDate, 30)),
@@ -170,30 +169,50 @@ export function AddProjectDialog({
           </div>
 
           <div>
-            <span className="block text-[11.5px] font-medium text-ink-soft">Colour</span>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              {projectColors.map((item) => {
-                const style = projectColorStyles[item]
-                const selected = color === item
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    aria-label={projectColorLabels[item]}
-                    aria-pressed={selected}
-                    onClick={() => setColor(item)}
-                    className={cn(
-                      'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11.5px] font-medium transition-colors',
-                      selected
-                        ? 'border-accent bg-accent-soft text-accent-ink'
-                        : 'border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink',
-                    )}
-                  >
-                    <span className={cn('size-2.5 rounded-full', style.dot)} aria-hidden="true" />
-                    {projectColorLabels[item]}
-                  </button>
-                )
-              })}
+            <label htmlFor="project-color" className="block text-[11.5px] font-medium text-ink-soft">
+              Colour
+            </label>
+            <div className="mt-1.5 flex items-center gap-2.5">
+              <label
+                htmlFor="project-color"
+                className="relative flex h-10 cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-canvas/60 px-3 transition-colors hover:border-line-strong hover:bg-soft/60"
+              >
+                <span
+                  className="size-5 shrink-0 rounded-full border border-line shadow-xs"
+                  style={{ backgroundColor: color }}
+                  aria-hidden="true"
+                />
+                <span className="text-[12.5px] font-medium text-ink">Pick colour</span>
+                <input
+                  id="project-color"
+                  type="color"
+                  value={color}
+                  onChange={(event) => {
+                    const next = event.target.value.toLowerCase()
+                    setColor(next)
+                    setHexInput(next)
+                  }}
+                  className="sr-only"
+                />
+              </label>
+
+              <input
+                type="text"
+                aria-label="Colour hex code"
+                value={hexInput}
+                maxLength={7}
+                onChange={(event) => {
+                  const raw = event.target.value
+                  setHexInput(raw)
+                  const normalized = raw.startsWith('#') ? raw : `#${raw}`
+                  if (isHexColor(normalized)) {
+                    setColor(normalized.toLowerCase())
+                  }
+                }}
+                onBlur={() => setHexInput(color)}
+                placeholder="#5b57d1"
+                className="h-10 w-28 rounded-xl border border-line bg-canvas/60 px-3 font-mono text-[16px] uppercase text-ink transition-colors focus:border-accent focus:bg-surface sm:text-[12.5px]"
+              />
             </div>
           </div>
 

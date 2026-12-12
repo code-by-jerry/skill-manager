@@ -9,7 +9,7 @@ import type { ProjectTimeEntry } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
 import { addMonths, parseISODate, startOfMonth, toISODate, addDays } from '../../lib/date'
 import { formatDuration, formatShortDate } from '../../lib/format'
-import { projectColorStyles } from '../../lib/projects/meta'
+import { getProjectColor } from '../../lib/projects/meta'
 import { buildProjectTimeReport, toProjectReportCsv } from '../../lib/projects/reports-utils'
 import { isProjectManager, normalizeEmail } from '../../lib/projects/shared'
 import { getWeekDatesMonToSun, shiftWeekAnchor } from '../../lib/projects/time-utils'
@@ -282,13 +282,17 @@ export function ReportsPage() {
           ) : (
             <ul className="space-y-3 px-5 pb-5 pt-3">
               {report.byProject.map((row) => {
-                const color = projectColorStyles[row.color]
+                const color = getProjectColor(row.color)
                 const width = Math.round((row.minutes / maxProjectMinutes) * 100)
                 return (
                   <li key={row.projectId}>
                     <div className="flex items-center justify-between gap-2 text-[12.5px]">
                       <span className="flex min-w-0 items-center gap-2 font-medium text-ink">
-                        <span className={cn('size-2 shrink-0 rounded-full', color.dot)} aria-hidden="true" />
+                        <span
+                          className={cn('size-2 shrink-0 rounded-full', color.dot)}
+                          style={color.dotStyle}
+                          aria-hidden="true"
+                        />
                         <span className="truncate">{row.projectName}</span>
                       </span>
                       <span className="shrink-0 font-semibold tabular-nums text-ink">

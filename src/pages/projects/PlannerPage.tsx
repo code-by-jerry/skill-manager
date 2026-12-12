@@ -23,8 +23,8 @@ import { cn } from '../../lib/cn'
 import { addDays, parseISODate, toISODate } from '../../lib/date'
 import { formatDueDate, formatDuration, formatLongDate, formatHours } from '../../lib/format'
 import {
+  getProjectColor,
   isOverdue,
-  projectColorStyles,
   taskPriorityMeta,
 } from '../../lib/projects/meta'
 import { normalizeEmail } from '../../lib/projects/shared'
@@ -430,7 +430,7 @@ export function PlannerPage() {
             <ul className="divide-y divide-line/60 px-3 pb-3 pt-1">
               {plannedEntries.map(({ task }, index) => {
                 const project = projectById.get(task.projectId)
-                const color = project ? projectColorStyles[project.color] : null
+                const color = project ? getProjectColor(project.color) : null
                 const priority = taskPriorityMeta[task.priority]
 
                 const handleDrop = (event: DragEvent<HTMLLIElement>) => {
@@ -488,7 +488,11 @@ export function PlannerPage() {
                       className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-left"
                     >
                       {color ? (
-                        <span className={cn('size-1.5 shrink-0 rounded-full', color.dot)} aria-hidden="true" />
+                        <span
+                          className={cn('size-1.5 shrink-0 rounded-full', color.dot)}
+                          style={color.dotStyle}
+                          aria-hidden="true"
+                        />
                       ) : null}
                       {task.code ? (
                         <span className="shrink-0 font-mono text-[10.5px] text-muted">
@@ -608,7 +612,7 @@ export function PlannerPage() {
               <ul className="mt-3 max-h-[380px] space-y-1.5 overflow-y-auto pr-0.5">
                 {pickerTasks.map((task) => {
                   const project = projectById.get(task.projectId)
-                  const color = project ? projectColorStyles[project.color] : null
+                  const color = project ? getProjectColor(project.color) : null
                   return (
                     <li
                       key={task.id}
@@ -629,7 +633,11 @@ export function PlannerPage() {
                         </p>
                         <p className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-muted">
                           {color ? (
-                            <span className={cn('size-1.5 shrink-0 rounded-full', color.dot)} aria-hidden="true" />
+                            <span
+                              className={cn('size-1.5 shrink-0 rounded-full', color.dot)}
+                              style={color.dotStyle}
+                              aria-hidden="true"
+                            />
                           ) : null}
                           <span className="truncate">{project?.name ?? 'Project'}</span>
                           {task.estimateMinutes ? (

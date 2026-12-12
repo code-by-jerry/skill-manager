@@ -12,7 +12,7 @@ import type { ProjectTimeEntry } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
 import { parseISODate } from '../../lib/date'
 import { formatDuration, formatShortDate } from '../../lib/format'
-import { projectColorStyles } from '../../lib/projects/meta'
+import { getProjectColor } from '../../lib/projects/meta'
 import { isProjectManager, normalizeEmail } from '../../lib/projects/shared'
 import { getMemberDisplayName } from '../../lib/projects/task-utils'
 import {
@@ -311,7 +311,7 @@ export function TimePage() {
               <tbody className="divide-y divide-line/60">
                 {timesheet.rows.map((row) => {
                   const project = projectById.get(row.projectId)
-                  const color = project ? projectColorStyles[project.color] : null
+                  const color = project ? getProjectColor(project.color) : null
                   return (
                     <tr key={row.taskId} className="hover:bg-soft/40">
                       <td className="py-2.5 pr-3">
@@ -321,7 +321,11 @@ export function TimePage() {
                           className="flex min-w-0 items-center gap-2 text-left hover:text-accent-ink"
                         >
                           {color ? (
-                            <span className={cn('size-1.5 shrink-0 rounded-full', color.dot)} aria-hidden="true" />
+                            <span
+                              className={cn('size-1.5 shrink-0 rounded-full', color.dot)}
+                              style={color.dotStyle}
+                              aria-hidden="true"
+                            />
                           ) : null}
                           {row.taskCode ? (
                             <span className="shrink-0 font-mono text-[10.5px] text-muted">

@@ -16,9 +16,9 @@ import { totalsFor } from '../../lib/money/aggregate'
 import { formatMoney, formatSignedMoney } from '../../lib/money/format'
 import { entryLabel } from '../../lib/money/meta'
 import {
+  getProjectColor,
   isOverdue,
   matchesTaskDueFilter,
-  projectColorStyles,
   subtaskProgress,
   taskColumns,
   taskPriorityMeta,
@@ -633,12 +633,16 @@ export function ProjectBoardPage() {
               {projectOptions.map((project) => {
                 const projectTasks = visible.filter((task) => task.projectId === project.id)
                 if (projectTasks.length === 0) return null
-                const color = projectColorStyles[project.color]
+                const color = getProjectColor(project.color)
 
                 return (
                   <section key={project.id} className="px-3 py-2">
                     <div className="flex items-center gap-2 px-2 py-1.5">
-                      <span className={cn('size-1.5 rounded-full', color.dot)} aria-hidden="true" />
+                      <span
+                        className={cn('size-1.5 rounded-full', color.dot)}
+                        style={color.dotStyle}
+                        aria-hidden="true"
+                      />
                       <h2 className="text-[11.5px] font-semibold text-ink-soft">{project.name}</h2>
                       <span className="text-[10.5px] text-muted">{projectTasks.length}</span>
                     </div>

@@ -11,9 +11,9 @@ import type { Project, ProjectTask, TaskPriority, TaskStatus } from '../../data/
 import { cn } from '../../lib/cn'
 import { formatDueDate, formatDuration } from '../../lib/format'
 import {
+  getProjectColor,
   isOverdue,
   matchesTaskDueFilter,
-  projectColorStyles,
   subtaskProgress,
   taskColumns,
   taskPriorityMeta,
@@ -259,7 +259,7 @@ export function MyTasksPage() {
   }
 
   const renderTaskRow = (task: ProjectTask, project?: Project) => {
-    const color = project ? projectColorStyles[project.color] : null
+    const color = project ? getProjectColor(project.color) : null
     const priority = taskPriorityMeta[task.priority]
     const steps = subtaskProgress(task)
     const showLearning = Boolean(
@@ -306,7 +306,13 @@ export function MyTasksPage() {
 
           {groupBy === 'status' && project ? (
             <span className="hidden shrink-0 items-center gap-1.5 text-[11px] text-muted md:inline-flex">
-              {color ? <span className={cn('size-1.5 rounded-full', color.dot)} aria-hidden="true" /> : null}
+              {color ? (
+                <span
+                  className={cn('size-1.5 rounded-full', color.dot)}
+                  style={color.dotStyle}
+                  aria-hidden="true"
+                />
+              ) : null}
               <span className="max-w-[14ch] truncate">{project.name}</span>
             </span>
           ) : null}
@@ -671,11 +677,15 @@ export function MyTasksPage() {
             {projects.map((project) => {
               const group = visible.filter((task) => task.projectId === project.id)
               if (group.length === 0) return null
-              const color = projectColorStyles[project.color]
+              const color = getProjectColor(project.color)
               return (
                 <section key={project.id} className="px-3 py-2.5">
                   <div className="flex items-center gap-2 px-2 py-1">
-                    <span className={cn('size-1.5 rounded-full', color.dot)} aria-hidden="true" />
+                    <span
+                      className={cn('size-1.5 rounded-full', color.dot)}
+                      style={color.dotStyle}
+                      aria-hidden="true"
+                    />
                     <h2 className="text-[12px] font-semibold text-ink-soft">{project.name}</h2>
                     <span className="text-[11px] tabular-nums text-muted">{group.length}</span>
                   </div>

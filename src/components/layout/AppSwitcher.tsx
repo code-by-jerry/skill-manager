@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { cn } from '../../lib/cn'
 import { activeModuleForPath, modules } from '../../lib/modules'
-import { projectColorStyles } from '../../lib/projects/meta'
+import { getProjectColor } from '../../lib/projects/meta'
 import { useAuth } from '../../store/auth-context'
 import { useProjects } from '../../store/projects-context'
 
@@ -195,7 +195,7 @@ export function AppSwitcher({
           ) : (
             <div className="space-y-0.5">
               {activeProjects.slice(0, 6).map((project) => {
-                const color = projectColorStyles[project.color]
+                const color = getProjectColor(project.color)
                 const openTasks = openCountByProject.get(project.id) ?? 0
                 const isSelected =
                   pathname === '/projects/board' && selectedProjectId === project.id
@@ -214,6 +214,7 @@ export function AppSwitcher({
                   >
                     <span
                       className={cn('size-2 shrink-0 rounded-full', color.dot)}
+                      style={color.dotStyle}
                       aria-hidden="true"
                     />
                     <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">

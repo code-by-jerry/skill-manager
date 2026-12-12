@@ -33,7 +33,7 @@ import { inRange, totalsFor, upcomingEmis } from '../lib/money/aggregate'
 import { formatMoney } from '../lib/money/format'
 import { isRecurringDue } from '../lib/money/loans'
 import {
-  projectColorStyles,
+  getProjectColor,
   projectProgress,
   projectStatusMeta,
 } from '../lib/projects/meta'
@@ -320,7 +320,7 @@ export function HomePage() {
                 {activeProjects.map((project) => {
                   const projectTasks = tasksByProject.get(project.id) ?? []
                   const progress = projectProgress(projectTasks)
-                  const color = projectColorStyles[project.color]
+                  const color = getProjectColor(project.color)
                   const statusMeta = projectStatusMeta[project.status]
                   const projectOverdue = projectTasks.filter(
                     (task) => task.status !== 'done' && task.dueDate !== null && task.dueDate < today,
@@ -336,6 +336,7 @@ export function HomePage() {
                         <div className="flex min-w-0 items-center gap-2">
                           <span
                             className={cn('size-2.5 shrink-0 rounded-full', color.dot)}
+                            style={color.dotStyle}
                             aria-hidden="true"
                           />
                           <h3 className="truncate text-[14px] font-semibold tracking-[-0.015em] text-ink group-hover:text-accent-ink">
@@ -470,7 +471,7 @@ export function HomePage() {
                 <ul className="px-3 pb-3 pt-2">
                   {attentionTasks.map((task) => {
                     const project = projectById.get(task.projectId)
-                    const color = project ? projectColorStyles[project.color] : null
+                    const color = project ? getProjectColor(project.color) : null
                     const late = task.dueDate !== null && task.dueDate < today
 
                     return (
@@ -484,6 +485,7 @@ export function HomePage() {
                               'mt-1.5 size-1.5 shrink-0 rounded-full',
                               color?.dot ?? 'bg-muted',
                             )}
+                            style={color?.dotStyle}
                             aria-hidden="true"
                           />
                           <span className="min-w-0 flex-1">

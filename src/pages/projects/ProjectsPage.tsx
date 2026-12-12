@@ -26,8 +26,8 @@ import { totalsFor } from '../../lib/money/aggregate'
 import { formatMoney } from '../../lib/money/format'
 import { cn } from '../../lib/cn'
 import {
+  getProjectColor,
   isOverdue,
-  projectColorStyles,
   projectProgress,
   projectStatusMeta,
 } from '../../lib/projects/meta'
@@ -181,7 +181,7 @@ export function ProjectsPage() {
   const renderProjectCard = (project: Project) => {
     const projectTasks = tasks.filter((task) => task.projectId === project.id)
     const progress = projectProgress(projectTasks)
-    const color = projectColorStyles[project.color]
+    const color = getProjectColor(project.color)
     const open = projectTasks.filter((task) => task.status !== 'done').length
     const isOwner = isOwnedProject(project, user?.uid)
     const isManager = isProjectManager(project, user?.email, user?.uid)
@@ -196,7 +196,10 @@ export function ProjectsPage() {
         className="group flex flex-col rounded-card border border-line bg-surface p-5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lift"
       >
         <div className="flex items-start justify-between gap-3">
-          <span className={cn('grid size-8 place-items-center rounded-lg', color.soft, color.text)}>
+          <span
+            className={cn('grid size-8 place-items-center rounded-lg', color.soft, color.text)}
+            style={color.iconStyle}
+          >
             <FolderKanban className="size-4" strokeWidth={1.9} aria-hidden="true" />
           </span>
           <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -410,7 +413,7 @@ export function ProjectsPage() {
             <ul>
               {nextUp.map((task) => {
                 const project = projectById.get(task.projectId)
-                const color = project ? projectColorStyles[project.color] : null
+                const color = project ? getProjectColor(project.color) : null
 
                 return (
                   <li key={task.id}>
@@ -434,7 +437,11 @@ export function ProjectsPage() {
                         </span>
                         <span className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-muted">
                           {color ? (
-                            <span className={cn('size-1.5 rounded-full', color.dot)} aria-hidden="true" />
+                            <span
+                              className={cn('size-1.5 rounded-full', color.dot)}
+                              style={color.dotStyle}
+                              aria-hidden="true"
+                            />
                           ) : null}
                           <span className="truncate">{project?.name ?? 'No project'}</span>
                         </span>
@@ -482,7 +489,7 @@ export function ProjectsPage() {
             <Card className="mt-2 divide-y divide-line/70">
               {archivedProjects.map((project) => {
                 const count = tasks.filter((task) => task.projectId === project.id).length
-                const color = projectColorStyles[project.color]
+                const color = getProjectColor(project.color)
                 const viewerRole = getProjectViewerRole(project, user?.email, user?.uid)
                 const canRestore = isProjectManager(project, user?.email, user?.uid)
                 const canDelete = isOwnedProject(project, user?.uid)
@@ -493,7 +500,11 @@ export function ProjectsPage() {
                     className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <span className={cn('size-2 shrink-0 rounded-full', color.dot)} aria-hidden="true" />
+                      <span
+                        className={cn('size-2 shrink-0 rounded-full', color.dot)}
+                        style={color.dotStyle}
+                        aria-hidden="true"
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <p className="truncate text-[13px] font-medium text-ink">{project.name}</p>

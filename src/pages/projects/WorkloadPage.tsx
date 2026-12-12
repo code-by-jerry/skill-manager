@@ -8,7 +8,7 @@ import { FilterSelect } from '../../components/ui/filter-select'
 import { Skeleton } from '../../components/ui/skeleton'
 import { cn } from '../../lib/cn'
 import { formatDueDate, formatDuration, formatHours, formatShortDate } from '../../lib/format'
-import { isOverdue, projectColorStyles, taskStatusMeta } from '../../lib/projects/meta'
+import { getProjectColor, isOverdue, taskStatusMeta } from '../../lib/projects/meta'
 import { buildWeeklyWorkload } from '../../lib/projects/reports-utils'
 import { isProjectManager } from '../../lib/projects/shared'
 import { getMemberInitials } from '../../lib/projects/task-utils'
@@ -255,7 +255,7 @@ export function WorkloadPage() {
                     <ul className="mt-3 divide-y divide-line/50">
                       {member.tasks.map((task) => {
                         const project = projectById.get(task.projectId)
-                        const color = project ? projectColorStyles[project.color] : null
+                        const color = project ? getProjectColor(project.color) : null
                         return (
                           <li key={task.id} className="py-1.5">
                             <button
@@ -265,7 +265,11 @@ export function WorkloadPage() {
                             >
                               <div className="flex min-w-0 flex-1 items-center gap-2">
                                 {color ? (
-                                  <span className={cn('size-1.5 shrink-0 rounded-full', color.dot)} aria-hidden="true" />
+                                  <span
+                                    className={cn('size-1.5 shrink-0 rounded-full', color.dot)}
+                                    style={color.dotStyle}
+                                    aria-hidden="true"
+                                  />
                                 ) : null}
                                 {task.code ? (
                                   <span className="shrink-0 font-mono text-[10.5px] text-muted">

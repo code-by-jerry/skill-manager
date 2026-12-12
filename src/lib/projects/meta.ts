@@ -1,5 +1,12 @@
+import type { CSSProperties } from 'react'
 import type { BadgeTone } from '../../components/ui/badge'
-import type { Project, ProjectColor, ProjectTask, TaskPriority, TaskStatus } from '../../data/projects/types'
+import type {
+  PresetProjectColor,
+  Project,
+  ProjectTask,
+  TaskPriority,
+  TaskStatus,
+} from '../../data/projects/types'
 import { addDays, parseISODate, startOfWeek, toISODate } from '../date'
 
 export const taskColumns: TaskStatus[] = ['todo', 'doing', 'blocked', 'done']
@@ -17,20 +24,60 @@ export const taskPriorityMeta: Record<TaskPriority, { label: string; tone: Badge
   high: { label: 'High', tone: 'danger' },
 }
 
-export const projectColors: ProjectColor[] = ['accent', 'info', 'success', 'warning']
+export const projectColors: PresetProjectColor[] = ['accent', 'info', 'success', 'warning']
 
-export const projectColorLabels: Record<ProjectColor, string> = {
+export const projectColorLabels: Record<PresetProjectColor, string> = {
   accent: 'Indigo',
   info: 'Blue',
   success: 'Green',
   warning: 'Amber',
 }
 
-export const projectColorStyles: Record<ProjectColor, { dot: string; soft: string; text: string }> = {
+export const projectColorStyles: Record<PresetProjectColor, { dot: string; soft: string; text: string }> = {
   accent: { dot: 'bg-accent', soft: 'bg-accent-soft', text: 'text-accent-ink' },
   info: { dot: 'bg-info', soft: 'bg-info-soft', text: 'text-info' },
   success: { dot: 'bg-success', soft: 'bg-success-soft', text: 'text-success' },
   warning: { dot: 'bg-warning', soft: 'bg-warning-soft', text: 'text-warning' },
+}
+
+export const presetProjectHex: Record<PresetProjectColor, string> = {
+  accent: '#5b57d1',
+  info: '#2b6a94',
+  success: '#1c7350',
+  warning: '#97620b',
+}
+
+export function isHexColor(value: string): boolean {
+  return /^#[0-9a-fA-F]{6}$/.test(value.trim())
+}
+
+export function resolveProjectHex(color?: string): string {
+  if (!color) return presetProjectHex.accent
+  if (isHexColor(color)) return color.trim().toLowerCase()
+  if (color in presetProjectHex) return presetProjectHex[color as PresetProjectColor]
+  return presetProjectHex.accent
+}
+
+export interface ResolvedProjectColor {
+  dot: string
+  soft: string
+  text: string
+  dotStyle?: CSSProperties
+  iconStyle?: CSSProperties
+}
+
+export function getProjectColor(color?: string): ResolvedProjectColor {
+  if (color && color in projectColorStyles) {
+    return projectColorStyles[color as PresetProjectColor]
+  }
+  const hex = resolveProjectHex(color)
+  return {
+    dot: '',
+    soft: '',
+    text: '',
+    dotStyle: { backgroundColor: hex },
+    iconStyle: { backgroundColor: `${hex}1f`, color: hex },
+  }
 }
 
 export const projectStatusMeta: Record<Project['status'], { label: string; tone: BadgeTone }> = {
