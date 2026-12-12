@@ -55,6 +55,8 @@ describe('AI response parsers and fail-safe sanitizers', () => {
         priority: 'high',
         dueDate: '2026-12-15',
         estimateMinutes: 90,
+        department: 'mobile',
+        taskType: 'client-meeting',
         projectId: 'proj-1',
         subtasks: ['Tabs', 'Filter sheet'],
       }),
@@ -67,6 +69,8 @@ describe('AI response parsers and fail-safe sanitizers', () => {
       priority: 'high',
       dueDate: '2026-12-15',
       estimateMinutes: 90,
+      department: 'mobile',
+      taskType: 'client-meeting',
       projectId: 'proj-1',
       subtasks: ['Tabs', 'Filter sheet'],
     })

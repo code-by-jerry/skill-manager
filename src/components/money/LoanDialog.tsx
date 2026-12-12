@@ -9,7 +9,7 @@ import { useClock } from '../../store/clock-context'
 import { useMoney } from '../../store/money-context'
 
 const fieldClass =
-  'h-9 w-full rounded-xl border border-line bg-surface px-3 text-[12.5px] text-ink placeholder:text-muted/70 transition-colors focus-visible:border-accent focus-visible:outline-none'
+  'h-9 w-full rounded-xl border border-line bg-surface px-3 text-[16px] text-ink placeholder:text-muted/70 transition-colors focus-visible:border-accent focus-visible:outline-none sm:text-[12.5px]'
 
 function Field({
   label,

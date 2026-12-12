@@ -9,11 +9,14 @@ import type {
 import type {
   Project,
   ProjectTask,
+  TaskDepartment,
   TaskPriority,
   TaskStatus,
+  TaskType,
 } from '../../data/projects/types'
 import { addMonths, parseISODate, startOfMonth } from '../date'
-import { inRange, spendBreakdown, totalsFor } from '../money/aggregate'
+import { inRange, savingsSummary, spendBreakdown, totalsFor } from '../money/aggregate'
+import { taskDepartments, taskTypes } from '../projects/meta'
 
 const VALID_DIRECTIONS = new Set<MoneyDirection>(['in', 'out'])
 const VALID_METHODS = new Set<MoneyMethod>(['upi', 'cash', 'bank', 'card'])
@@ -50,6 +53,8 @@ const VALID_CATEGORIES = new Set<SpendCategory>([
 ])
 const VALID_PRIORITIES = new Set<TaskPriority>(['low', 'medium', 'high'])
 const VALID_STATUSES = new Set<TaskStatus>(['todo', 'doing', 'blocked', 'done'])
+const VALID_DEPARTMENTS = new Set<TaskDepartment>(taskDepartments)
+const VALID_TASK_TYPES = new Set<TaskType>(taskTypes)
 
 function isIsoDate(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())
@@ -153,6 +158,8 @@ export interface ParsedQuickTask {
   priority: TaskPriority
   dueDate: string | null
   estimateMinutes?: number
+  department?: TaskDepartment
+  taskType?: TaskType
   projectId: string
   subtasks: string[]
 }
@@ -190,12 +197,21 @@ export function sanitizeTaskDraftResult(
         .slice(0, 6)
     : []
 
+  const department = VALID_DEPARTMENTS.has(obj.department as TaskDepartment)
+    ? (obj.department as TaskDepartment)
+    : undefined
+  const taskType = VALID_TASK_TYPES.has(obj.taskType as TaskType)
+    ? (obj.taskType as TaskType)
+    : undefined
+
   return {
     title,
     notes,
     priority,
     dueDate,
     estimateMinutes,
+    department,
+    taskType,
     projectId,
     subtasks,
   }
@@ -210,6 +226,9 @@ export type JamAction =
         title: string
         priority: TaskPriority
         dueDate: string | null
+        department?: TaskDepartment
+        taskType?: TaskType
+        estimateMinutes?: number
       }
     }
   | {
@@ -262,10 +281,22 @@ export function sanitizeJamReply(
           ? (payload.priority as TaskPriority)
           : 'medium'
         const dueDate = isIsoDate(payload.dueDate) ? payload.dueDate.trim() : null
+        const department = VALID_DEPARTMENTS.has(payload.department as TaskDepartment)
+          ? (payload.department as TaskDepartment)
+          : undefined
+        const taskType = VALID_TASK_TYPES.has(payload.taskType as TaskType)
+          ? (payload.taskType as TaskType)
+          : undefined
+        const estRaw =
+          typeof payload.estimateMinutes === 'number'
+            ? payload.estimateMinutes
+            : Number(payload.estimateMinutes)
+        const estimateMinutes =
+          Number.isFinite(estRaw) && estRaw > 0 ? Math.min(480, Math.round(estRaw)) : undefined
         action = {
           type: 'create_task',
           label: label || `Create task "${title}"`,
-          payload: { projectId, title, priority, dueDate },
+          payload: { projectId, title, priority, dueDate, department, taskType, estimateMinutes },
         }
       }
     } else if (rawAction.type === 'move_task' && payload) {
@@ -334,11 +365,14 @@ export function buildCompactAiContext(
       status: t.status,
       priority: t.priority,
       dueDate: t.dueDate,
+      department: t.department,
+      taskType: t.taskType,
     }))
 
   const monthStart = startOfMonth(parseISODate(today))
   const monthEntries = inRange(entries, monthStart, addMonths(monthStart, 1))
   const monthTotals = totalsFor(monthEntries)
+  const savings = savingsSummary(monthEntries, entries)
   const topSpend = spendBreakdown(monthEntries)
     .slice(0, 5)
     .map((row) => ({ category: row.key, amount: row.amount }))
@@ -350,6 +384,8 @@ export function buildCompactAiContext(
       in: monthTotals.in,
       out: monthTotals.out,
       net: monthTotals.net,
+      savedThisMonth: savings.monthSaved,
+      allTimeInvested: savings.allTimeInvested,
       topSpend,
     },
   }

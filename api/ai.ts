@@ -166,7 +166,7 @@ function buildMessages(body: AiRequestBody): Array<{ role: 'system' | 'user' | '
         role: 'system',
         content: [
           `Today is ${today}. Extract a project task from the user's text as JSON ONLY.`,
-          'Schema: {"title":string,"notes":string,"priority":"low"|"medium"|"high","dueDate":"YYYY-MM-DD"|null,"estimateMinutes":number|null,"projectId":string,"subtasks":string[]}.',
+          'Schema: {"title":string,"notes":string,"priority":"low"|"medium"|"high","dueDate":"YYYY-MM-DD"|null,"estimateMinutes":number|null,"department":"engineering"|"web"|"mobile"|"api"|"design"|"devops"|"qa"|"product","taskType":"feature"|"bug"|"api-integration"|"ui-frontend"|"mobile-build"|"database"|"devops-deploy"|"ecommerce"|"qa-testing"|"code-review"|"ui-ux-design"|"client-meeting"|"internal-meeting"|"meeting"|"demo-review"|"standup-sync"|"client-support"|"planning-scope"|"content-copy"|"research"|"maintenance"|"docs","projectId":string,"subtasks":string[]}.',
           `Projects available: ${JSON.stringify(projects)}. Pick matching projectId or "" if none.`,
         ].join('\n'),
       },
@@ -190,7 +190,7 @@ function buildMessages(body: AiRequestBody): Array<{ role: 'system' | 'user' | '
       content: [
         `You are JamAI, a concise assistant for Daily Jam (Projects & Money only). Today is ${today}.`,
         'Respond in JSON ONLY with: {"reply":string,"action"?:{"type":"create_task"|"move_task"|"add_money_entry","label":string,"payload":object}}.',
-        'For read-only questions, omit "action". For create_task payload: {projectId,title,priority,dueDate}. For move_task payload: {taskId,status:"todo"|"doing"|"blocked"|"done"}. For add_money_entry payload: {direction,kind,category,method,amount,date,note,person,projectId}.',
+        'For read-only questions, omit "action". For create_task payload: {projectId,title,priority,dueDate,department?,taskType?,estimateMinutes?}. For move_task payload: {taskId,status:"todo"|"doing"|"blocked"|"done"}. For add_money_entry payload: {direction,kind,category,method,amount,date,note,person,projectId}.',
         `Workspace snapshot: ${JSON.stringify(body.context ?? {}).slice(0, 4000)}`,
       ].join('\n'),
     },

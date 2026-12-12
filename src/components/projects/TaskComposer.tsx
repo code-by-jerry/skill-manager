@@ -410,6 +410,8 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                                 notes: parsed.notes || draft.notes,
                                 priority: parsed.priority,
                                 dueDate: parsed.dueDate,
+                                department: parsed.department ?? draft.department,
+                                taskType: parsed.taskType ?? draft.taskType,
                                 projectId: parsed.projectId || draft.projectId,
                                 estimateMinutes: parsed.estimateMinutes,
                                 subtasks:
@@ -452,6 +454,8 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                               notes: parsed.notes || draft.notes,
                               priority: parsed.priority,
                               dueDate: parsed.dueDate,
+                              department: parsed.department ?? draft.department,
+                              taskType: parsed.taskType ?? draft.taskType,
                               projectId: parsed.projectId || draft.projectId,
                               estimateMinutes: parsed.estimateMinutes,
                               subtasks:

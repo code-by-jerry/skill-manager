@@ -100,12 +100,21 @@ export function JamAiSheet({ open, onClose }: { open: boolean; onClose: () => vo
           status: 'todo',
           priority: action.payload.priority,
           dueDate: action.payload.dueDate,
+          department: action.payload.department ?? 'engineering',
+          taskType: action.payload.taskType ?? 'feature',
+          estimateMinutes: action.payload.estimateMinutes,
           subtasks: [],
           milestoneId: '',
         })
         notify(`Task "${action.payload.title}" added.`)
       } else if (action.type === 'move_task') {
-        moveTask(action.payload.taskId, action.payload.status)
+        moveTask(
+          action.payload.taskId,
+          action.payload.status,
+          action.payload.status === 'done'
+            ? { closingStatus: 'completed', closingNote: 'Completed via JamAI' }
+            : undefined,
+        )
         notify('Task status updated.')
       } else if (action.type === 'add_money_entry') {
         addEntry(action.payload)
