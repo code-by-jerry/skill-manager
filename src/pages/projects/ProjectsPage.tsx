@@ -21,6 +21,7 @@ import { Badge } from '../../components/ui/badge'
 import { Card, CardHeader } from '../../components/ui/card'
 import { ConfirmDialog } from '../../components/ui/confirm-dialog'
 import { EmptyState } from '../../components/ui/empty-state'
+import { FilterSelect } from '../../components/ui/filter-select'
 import { ProgressBar } from '../../components/ui/progress'
 import { Skeleton } from '../../components/ui/skeleton'
 import type { Project, ProjectDraft } from '../../data/projects/types'
@@ -35,7 +36,6 @@ import {
   projectStatusMeta,
 } from '../../lib/projects/meta'
 import {
-  canManageOrganization,
   getProjectViewerRole,
   isOwnedProject,
   isProjectManager,
@@ -92,19 +92,55 @@ export function ProjectsPage() {
   const [orgDialogOpen, setOrgDialogOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<Project | null>(null)
   const [showArchived, setShowArchived] = useState(false)
+  const [ownerFilter, setOwnerFilter] = useState<string>('all')
 
   const orgById = useMemo(
     () => new Map(organizations.map((org) => [org.id, org])),
     [organizations],
   )
 
+  const orgOwners = useMemo(() => {
+    const set = new Set<string>()
+    for (const org of organizations) {
+      const owner = normalizeEmail(org.ownerEmail)
+      if (owner) set.add(owner)
+    }
+    return [...set].sort((a, b) => (a === userEmail ? -1 : b === userEmail ? 1 : a.localeCompare(b)))
+  }, [organizations, userEmail])
+
+  const visibleOrganizations = useMemo(() => {
+    if (meMode) {
+      return organizations.filter(
+        (org) =>
+          normalizeEmail(org.ownerEmail) === userEmail ||
+          org.memberEmails.some((e) => normalizeEmail(e) === userEmail),
+      )
+    }
+    if (isSuperAdmin && ownerFilter !== 'all') {
+      return organizations.filter((org) => normalizeEmail(org.ownerEmail) === ownerFilter)
+    }
+    return organizations
+  }, [organizations, meMode, userEmail, isSuperAdmin, ownerFilter])
+
+  const effectiveOrgId = useMemo(() => {
+    if (selectedOrgId === 'all' || selectedOrgId === 'none') return selectedOrgId
+    return visibleOrganizations.some((org) => org.id === selectedOrgId) ? selectedOrgId : 'all'
+  }, [selectedOrgId, visibleOrganizations])
+
   const matchesOrg = useMemo(
     () => (project: Project) => {
-      if (selectedOrgId === 'all') return true
-      if (selectedOrgId === 'none') return !project.organizationId
-      return project.organizationId === selectedOrgId
+      if (!meMode && isSuperAdmin && ownerFilter !== 'all') {
+        const org = project.organizationId ? orgById.get(project.organizationId) : undefined
+        const effectiveOwner = org
+          ? normalizeEmail(org.ownerEmail)
+          : normalizeEmail(project.ownerEmail)
+        if (effectiveOwner !== ownerFilter) return false
+      }
+      if (effectiveOrgId === 'all') return true
+      if (effectiveOrgId === 'none') return !project.organizationId
+      return project.organizationId === effectiveOrgId
     },
-    [selectedOrgId],
+    [meMode, isSuperAdmin, ownerFilter, orgById, effectiveOrgId],
   )
 
   const projectById = useMemo(
@@ -120,10 +156,6 @@ export function ProjectsPage() {
         return true
       }),
     [projects, matchesOrg, meMode, userEmail],
-  )
-  const managedOrgsCount = useMemo(
-    () => organizations.filter((org) => canManageOrganization(org, userEmail, isSuperAdmin)).length,
-    [organizations, userEmail, isSuperAdmin],
   )
   const myAssignedOpenCount = useMemo(
     () =>
@@ -408,48 +440,42 @@ export function ProjectsPage() {
         </div>
       </header>
 
-      {organizations.length > 0 ? (
-        <div className="mt-5 flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedOrgId('all')}
-            className={cn(
-              'inline-flex h-8 items-center rounded-lg border px-3 text-[12px] font-medium transition-colors',
-              selectedOrgId === 'all'
-                ? 'border-accent bg-accent-soft text-accent-ink'
-                : 'border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink',
-            )}
-          >
-            All organizations
-          </button>
-          {organizations.map((org) => (
-            <button
-              key={org.id}
-              type="button"
-              onClick={() => setSelectedOrgId(org.id)}
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12px] font-medium transition-colors',
-                selectedOrgId === org.id
-                  ? 'border-accent bg-accent-soft text-accent-ink'
-                  : 'border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink',
-              )}
-            >
-              <Building2 className="size-3" strokeWidth={2} aria-hidden="true" />
-              <span>{org.name}</span>
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setSelectedOrgId('none')}
-            className={cn(
-              'inline-flex h-8 items-center rounded-lg border px-3 text-[12px] font-medium transition-colors',
-              selectedOrgId === 'none'
-                ? 'border-accent bg-accent-soft text-accent-ink'
-                : 'border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink',
-            )}
-          >
-            No organization
-          </button>
+      {visibleOrganizations.length > 0 || (isSuperAdmin && !meMode && orgOwners.length > 1) ? (
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          {isSuperAdmin && !meMode && orgOwners.length > 1 ? (
+            <FilterSelect
+              label="User"
+              value={ownerFilter}
+              onChange={(value) => {
+                setOwnerFilter(value)
+                setSelectedOrgId('all')
+              }}
+              options={[
+                { value: 'all', label: 'All users' },
+                ...orgOwners.map((owner) => ({
+                  value: owner,
+                  label: owner === userEmail ? `Mine (${owner})` : owner,
+                })),
+              ]}
+            />
+          ) : null}
+
+          {visibleOrganizations.length > 0 ? (
+            <FilterSelect
+              label="Organization"
+              value={effectiveOrgId}
+              onChange={(value) => setSelectedOrgId(value)}
+              options={[
+                { value: 'all', label: 'All organizations' },
+                ...visibleOrganizations.map((org) => {
+                  const owner = normalizeEmail(org.ownerEmail)
+                  const suffix = owner && owner !== userEmail ? ` (${owner})` : ''
+                  return { value: org.id, label: `${org.name}${suffix}` }
+                }),
+                { value: 'none', label: 'No organization' },
+              ]}
+            />
+          ) : null}
         </div>
       ) : null}
 
@@ -458,11 +484,10 @@ export function ProjectsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[12.5px] font-semibold text-ink">
-                Me mode ·{' '}
-                {isSuperAdmin ? 'Super Admin' : isFullUser ? 'Admin' : 'Invited Member'}
+                Me mode · Personal view ({userEmail})
               </p>
               <p className="mt-0.5 text-[11.5px] text-ink-soft">
-                Showing your access: {managedOrgsCount} managed orgs · {activeProjects.length} accessible projects · {myAssignedOpenCount} open tasks assigned to you.
+                Showing only your organizations ({visibleOrganizations.length}), your projects ({activeProjects.length}), and open tasks assigned to you ({myAssignedOpenCount}).
               </p>
             </div>
             <button

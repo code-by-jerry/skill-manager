@@ -32,6 +32,9 @@ export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
   const [memberName, setMemberName] = useState('')
   const [memberCap, setMemberCap] = useState('40')
   const [adminEmailInput, setAdminEmailInput] = useState('')
+  const [ownerFilter, setOwnerFilter] = useState<'mine' | 'all' | string>(() =>
+    isSuperAdmin ? 'mine' : 'all',
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmDeleteOrg, setConfirmDeleteOrg] = useState<Organization | null>(null)
@@ -39,12 +42,36 @@ export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
 
   useDialogFocus(dialogRef, !confirmDeleteOrg, onClose)
 
-  const selectedOrg = useMemo(
-    () => organizations.find((org) => org.id === selectedId) ?? organizations[0] ?? null,
-    [organizations, selectedId],
-  )
-
   const userEmail = user?.email ? normalizeEmail(user.email) : ''
+
+  const orgOwners = useMemo(() => {
+    const set = new Set<string>()
+    for (const org of organizations) {
+      const owner = normalizeEmail(org.ownerEmail)
+      if (owner) set.add(owner)
+    }
+    return [...set].sort((a, b) => (a === userEmail ? -1 : b === userEmail ? 1 : a.localeCompare(b)))
+  }, [organizations, userEmail])
+
+  const filteredOrganizations = useMemo(() => {
+    if (!isSuperAdmin || ownerFilter === 'all') return organizations
+    if (ownerFilter === 'mine') {
+      return organizations.filter(
+        (org) =>
+          normalizeEmail(org.ownerEmail) === userEmail ||
+          org.memberEmails.some((e) => normalizeEmail(e) === userEmail),
+      )
+    }
+    return organizations.filter((org) => normalizeEmail(org.ownerEmail) === ownerFilter)
+  }, [organizations, isSuperAdmin, ownerFilter, userEmail])
+
+  const selectedOrg = useMemo(
+    () =>
+      filteredOrganizations.find((org) => org.id === selectedId) ??
+      filteredOrganizations[0] ??
+      null,
+    [filteredOrganizations, selectedId],
+  )
   const canManageSelected = canManageOrganization(
     selectedOrg ?? undefined,
     userEmail,
@@ -179,8 +206,35 @@ export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
             </button>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {organizations.map((org) => (
+          {isSuperAdmin && orgOwners.length > 1 ? (
+            <div className="mt-4 flex items-center gap-2">
+              <label htmlFor="org-owner-filter" className="text-[11.5px] font-medium text-ink-soft">
+                User
+              </label>
+              <select
+                id="org-owner-filter"
+                value={ownerFilter}
+                onChange={(e) => {
+                  setOwnerFilter(e.target.value)
+                  setCreating(false)
+                }}
+                className="h-8 rounded-lg border border-line bg-canvas/60 px-2.5 text-[12px] text-ink focus:border-accent focus:bg-surface"
+              >
+                <option value="mine">Mine ({userEmail})</option>
+                <option value="all">All users ({organizations.length})</option>
+                {orgOwners
+                  .filter((owner) => owner !== userEmail)
+                  .map((owner) => (
+                    <option key={owner} value={owner}>
+                      {owner}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          ) : null}
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {filteredOrganizations.map((org) => (
               <button
                 key={org.id}
                 type="button"
@@ -196,6 +250,9 @@ export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
                 }`}
               >
                 <span>{org.name}</span>
+                {normalizeEmail(org.ownerEmail) !== userEmail ? (
+                  <span className="text-[10px] opacity-65">({org.ownerEmail.split('@')[0]})</span>
+                ) : null}
                 <span className="text-[10.5px] opacity-75">{org.members.length}</span>
               </button>
             ))}
@@ -269,7 +326,12 @@ export function OrganizationsDialog({ onClose }: { onClose: () => void }) {
             <div className="mt-4 space-y-4 border-t border-line/70 pt-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="text-[14.5px] font-semibold text-ink">{selectedOrg.name}</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-[14.5px] font-semibold text-ink">{selectedOrg.name}</h3>
+                    <Badge tone={normalizeEmail(selectedOrg.ownerEmail) === userEmail ? 'accent' : 'neutral'}>
+                      Owner: {selectedOrg.ownerEmail}
+                    </Badge>
+                  </div>
                   {selectedOrg.description ? (
                     <p className="mt-0.5 text-[12px] text-muted">{selectedOrg.description}</p>
                   ) : null}

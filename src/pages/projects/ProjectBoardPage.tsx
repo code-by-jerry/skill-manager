@@ -95,6 +95,23 @@ export function ProjectBoardPage() {
     () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches),
   )
 
+  const userEmail = user?.email ? normalizeEmail(user.email) : ''
+  const visibleOrganizations = useMemo(
+    () =>
+      meMode
+        ? organizations.filter(
+            (org) =>
+              normalizeEmail(org.ownerEmail) === userEmail ||
+              org.memberEmails.some((e) => normalizeEmail(e) === userEmail),
+          )
+        : organizations,
+    [organizations, meMode, userEmail],
+  )
+  const effectiveOrgId = useMemo(() => {
+    if (selectedOrgId === 'all' || selectedOrgId === 'none') return selectedOrgId
+    return visibleOrganizations.some((org) => org.id === selectedOrgId) ? selectedOrgId : 'all'
+  }, [selectedOrgId, visibleOrganizations])
+
   const projectFilter = params.get('project') ?? 'all'
   const projectById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
@@ -104,11 +121,12 @@ export function ProjectBoardPage() {
     () =>
       projects.filter((project) => {
         if (project.archived) return false
-        if (selectedOrgId === 'all') return true
-        if (selectedOrgId === 'none') return !project.organizationId
-        return project.organizationId === selectedOrgId
+        if (meMode && userEmail && !project.participants.includes(userEmail)) return false
+        if (effectiveOrgId === 'all') return true
+        if (effectiveOrgId === 'none') return !project.organizationId
+        return project.organizationId === effectiveOrgId
       }),
-    [projects, selectedOrgId],
+    [projects, meMode, userEmail, effectiveOrgId],
   )
 
   const projectOptions = useMemo(() => {
@@ -127,8 +145,6 @@ export function ProjectBoardPage() {
     const visibleIds = new Set(activeProjects.map((p) => p.id))
     return tasks.filter((task) => visibleIds.has(task.projectId))
   }, [tasks, projectFilter, activeProjects])
-
-  const userEmail = user?.email ? normalizeEmail(user.email) : ''
 
   const filtering =
     meMode ||
@@ -432,14 +448,18 @@ export function ProjectBoardPage() {
             ) : null}
           </div>
 
-          {organizations.length > 0 ? (
+          {visibleOrganizations.length > 0 ? (
             <FilterSelect
               label="Organization"
-              value={selectedOrgId}
+              value={effectiveOrgId}
               onChange={(value) => setSelectedOrgId(value)}
               options={[
                 { value: 'all', label: 'All orgs' },
-                ...organizations.map((org) => ({ value: org.id, label: org.name })),
+                ...visibleOrganizations.map((org) => {
+                  const owner = normalizeEmail(org.ownerEmail)
+                  const suffix = owner && owner !== userEmail ? ` (${owner})` : ''
+                  return { value: org.id, label: `${org.name}${suffix}` }
+                }),
                 { value: 'none', label: 'No org' },
               ]}
             />
