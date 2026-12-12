@@ -1,4 +1,4 @@
-import { LayoutGrid, List, Plus, Search, SearchX, UserCheck, Users, X } from 'lucide-react'
+import { LayoutGrid, List, Plus, Search, SearchX, SlidersHorizontal, UserCheck, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CloseTaskDialog } from '../../components/projects/CloseTaskDialog'
@@ -93,6 +93,8 @@ export function ProjectBoardPage() {
   const [teamOpen, setTeamOpen] = useState(false)
   const [dragging, setDragging] = useState<string | null>(null)
   const [overColumn, setOverColumn] = useState<TaskStatus | null>(null)
+  const [mobileColumn, setMobileColumn] = useState<TaskStatus>('todo')
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const [isTouchDevice] = useState(
     () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches),
   )
@@ -433,9 +435,9 @@ export function ProjectBoardPage() {
         </div>
       </header>
 
-      <Card className="mt-5 p-3">
+      <Card className="mt-4 p-3 sm:mt-5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[180px] flex-1">
+          <div className="relative min-w-0 flex-1 sm:min-w-[180px]">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted"
               strokeWidth={2}
@@ -447,7 +449,7 @@ export function ProjectBoardPage() {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search tasks…"
               aria-label="Search tasks"
-              className="h-9 w-full rounded-xl border border-line bg-canvas/60 pl-8 pr-8 text-[12.5px] text-ink placeholder:text-muted/70 transition-colors focus:border-accent focus:bg-surface"
+              className="h-9 w-full rounded-xl border border-line bg-canvas/60 pl-8 pr-8 text-[16px] text-ink placeholder:text-muted/70 transition-colors focus:border-accent focus:bg-surface sm:text-[12.5px]"
             />
             {query ? (
               <button
@@ -460,6 +462,23 @@ export function ProjectBoardPage() {
               </button>
             ) : null}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen((v) => !v)}
+            aria-expanded={mobileFiltersOpen}
+            className={cn(
+              'inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[12px] font-medium transition-colors sm:hidden',
+              mobileFiltersOpen || filtering
+                ? 'border-accent bg-accent-soft text-accent-ink'
+                : 'border-line bg-canvas/60 text-ink-soft hover:bg-soft',
+            )}
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+            Filters
+          </button>
+
+          <div className={cn(mobileFiltersOpen ? 'contents' : 'hidden sm:contents')}>
 
           {visibleOrganizations.length > 0 ? (
             <FilterSelect
@@ -548,6 +567,7 @@ export function ProjectBoardPage() {
               Clear
             </button>
           ) : null}
+          </div>
         </div>
       </Card>
 
@@ -567,7 +587,38 @@ export function ProjectBoardPage() {
       ) : null}
 
       {view === 'board' ? (
-        <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <>
+          <div
+            role="tablist"
+            aria-label="Board status columns"
+            className="mt-4 grid grid-cols-4 gap-1 rounded-xl border border-line bg-canvas/60 p-1 md:hidden"
+          >
+            {taskColumns.map((column) => {
+              const count = visible.filter((task) => task.status === column).length
+              const active = mobileColumn === column
+              return (
+                <button
+                  key={column}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setMobileColumn(column)}
+                  className={cn(
+                    'flex h-9 items-center justify-center gap-1 rounded-lg px-1 text-[11px] font-medium transition-colors',
+                    active
+                      ? 'bg-surface text-ink shadow-card'
+                      : 'text-muted hover:text-ink',
+                  )}
+                >
+                  <span className={cn('size-1.5 shrink-0 rounded-full', columnTone[column])} aria-hidden="true" />
+                  <span className="truncate">{taskStatusMeta[column].label}</span>
+                  <span className="text-[10px] tabular-nums opacity-75">{count}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="mt-3 grid gap-3 md:mt-5 md:grid-cols-2 xl:grid-cols-4">
           {taskColumns.map((column) => {
             const columnTasks = visible
               .filter((task) => task.status === column)
@@ -596,7 +647,8 @@ export function ProjectBoardPage() {
                 }}
                 aria-label={`${taskStatusMeta[column].label} column`}
                 className={cn(
-                  'flex flex-col rounded-card border p-2.5 transition-colors duration-200',
+                  'flex-col rounded-card border p-2.5 transition-colors duration-200',
+                  mobileColumn === column ? 'flex' : 'hidden md:flex',
                   overColumn === column
                     ? 'border-accent/60 bg-accent-soft/40'
                     : 'border-line bg-soft/40',
@@ -676,6 +728,7 @@ export function ProjectBoardPage() {
             )
           })}
         </div>
+        </>
       ) : (
         <Card className="mt-5">
           {visible.length === 0 ? (
