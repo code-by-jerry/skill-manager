@@ -17,6 +17,9 @@ export type InboxItemKind =
   | 'assigned'
   | 'due'
   | 'overdue'
+  | 'upcoming'
+  | 'project-due'
+  | 'blocked'
   | 'comment'
   | 'mention'
   | 'status'
@@ -49,6 +52,7 @@ export function deriveInboxItems(input: {
   const taskMap = new Map(input.tasks.map((t) => [t.id, t]))
   const dismissedSet = new Set(input.inboxState.dismissed)
   const tomorrow = toISODate(addDays(parseISODate(input.today), 1))
+  const inSevenDays = toISODate(addDays(parseISODate(input.today), 7))
   const todayMidnightIso = `${input.today}T00:00:00.000Z`
 
   const items: InboxItem[] = []
@@ -61,9 +65,30 @@ export function deriveInboxItems(input: {
     items.push({ ...raw, unread })
   }
 
+  for (const project of input.projects) {
+    if (project.archived || project.status !== 'active' || !project.dueDate) continue
+    if (!project.participants.map(normalizeEmail).includes(email)) continue
+    if (project.dueDate <= inSevenDays) {
+      pushItem({
+        id: `project-due:${project.id}:${project.dueDate}`,
+        kind: 'project-due',
+        projectId: project.id,
+        taskId: null,
+        title: `${project.name} · Target date`,
+        detail:
+          project.dueDate < input.today
+            ? `Project target was ${project.dueDate}`
+            : project.dueDate === input.today
+              ? 'Project target is today'
+              : `Project due ${project.dueDate}`,
+        timestamp: todayMidnightIso,
+      })
+    }
+  }
+
   for (const task of input.tasks) {
     const project = projectMap.get(task.projectId)
-    if (!project || project.archived || task.status === 'done' || !task.dueDate) continue
+    if (!project || project.archived || task.status === 'done') continue
 
     const isMine =
       (task.assigneeEmail && normalizeEmail(task.assigneeEmail) === email) ||
@@ -71,7 +96,7 @@ export function deriveInboxItems(input: {
     if (!isMine) continue
 
     const label = task.code ? `${task.code} · ${task.title}` : task.title
-    if (task.dueDate < input.today) {
+    if (task.dueDate && task.dueDate < input.today) {
       pushItem({
         id: `overdue:${task.id}:${input.today}`,
         kind: 'overdue',
@@ -82,7 +107,7 @@ export function deriveInboxItems(input: {
         detail: `${project.name} · Was due ${task.dueDate}`,
         timestamp: todayMidnightIso,
       })
-    } else if (task.dueDate === input.today || task.dueDate === tomorrow) {
+    } else if (task.dueDate && (task.dueDate === input.today || task.dueDate === tomorrow)) {
       pushItem({
         id: `due:${task.id}:${task.dueDate}`,
         kind: 'due',
@@ -91,6 +116,28 @@ export function deriveInboxItems(input: {
         taskCode: task.code,
         title: label,
         detail: `${project.name} · ${task.dueDate === input.today ? 'Due today' : 'Due tomorrow'}`,
+        timestamp: todayMidnightIso,
+      })
+    } else if (task.dueDate && task.dueDate > tomorrow && task.dueDate <= inSevenDays) {
+      pushItem({
+        id: `upcoming:${task.id}:${task.dueDate}`,
+        kind: 'upcoming',
+        projectId: task.projectId,
+        taskId: task.id,
+        taskCode: task.code,
+        title: label,
+        detail: `${project.name} · Due ${task.dueDate}`,
+        timestamp: todayMidnightIso,
+      })
+    } else if (task.status === 'blocked') {
+      pushItem({
+        id: `blocked:${task.id}`,
+        kind: 'blocked',
+        projectId: task.projectId,
+        taskId: task.id,
+        taskCode: task.code,
+        title: label,
+        detail: `${project.name} · Task is blocked`,
         timestamp: todayMidnightIso,
       })
     }

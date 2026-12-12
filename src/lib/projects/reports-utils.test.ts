@@ -150,6 +150,39 @@ describe('deriveInboxItems', () => {
       { id: 'act:a2', kind: 'assigned', unread: false },
     ])
   })
+
+  it('includes upcoming 7-day tasks, project deadlines, and blocked tasks', () => {
+    const projectWithDue: Project = { ...sampleProject, dueDate: '2026-12-03' }
+    const extraTasks: ProjectTask[] = [
+      {
+        ...sampleTasks[0],
+        id: 't-up',
+        code: 'WEB-3',
+        title: 'API audit',
+        status: 'todo',
+        dueDate: '2026-12-04',
+      },
+      {
+        ...sampleTasks[0],
+        id: 't-blk',
+        code: 'WEB-4',
+        title: 'Waiting on keys',
+        status: 'blocked',
+        dueDate: null,
+      },
+    ]
+
+    const items = deriveInboxItems({
+      projects: [projectWithDue],
+      tasks: extraTasks,
+      activities: [],
+      myEmail: 'bob@example.com',
+      today: '2026-11-29',
+      inboxState: { lastSeenAt: '', dismissed: [] },
+    })
+
+    expect(items.map((i) => i.kind)).toEqual(['upcoming', 'project-due', 'blocked'])
+  })
 })
 
 describe('buildWeeklyWorkload', () => {

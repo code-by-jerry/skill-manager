@@ -1,18 +1,29 @@
-import { Bell, CheckCheck, Inbox, MessageSquare, UserPlus, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { AlertTriangle, Bell, CalendarClock, CheckCheck, FolderKanban, Inbox, Landmark, MessageSquare, Repeat, UserPlus, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge } from '../../components/ui/badge'
 import { Card } from '../../components/ui/card'
 import { EmptyState } from '../../components/ui/empty-state'
 import { Skeleton } from '../../components/ui/skeleton'
 import { cn } from '../../lib/cn'
+import { formatShortDate } from '../../lib/format'
+import { upcomingEmis } from '../../lib/money/aggregate'
+import { formatMoney } from '../../lib/money/format'
+import { canMarkLoanEmiPaid, isRecurringDue } from '../../lib/money/loans'
+import { entryLabel } from '../../lib/money/meta'
 import type { InboxItemKind } from '../../lib/projects/reports-utils'
 import { formatRelativeActivityTime } from '../../lib/projects/task-utils'
+import { useAuth } from '../../store/auth-context'
+import { useClock } from '../../store/clock-context'
+import { useOptionalMoney } from '../../store/money-context'
 import { useProjects } from '../../store/projects-context'
 
 const kindMeta: Record<InboxItemKind, { label: string; tone: 'danger' | 'warning' | 'info' | 'accent' | 'neutral' }> = {
   overdue: { label: 'Overdue', tone: 'danger' },
   due: { label: 'Due soon', tone: 'warning' },
+  upcoming: { label: 'This week', tone: 'info' },
+  'project-due': { label: 'Project line-up', tone: 'accent' },
+  blocked: { label: 'Blocked', tone: 'danger' },
   mention: { label: 'Mention', tone: 'accent' },
   comment: { label: 'Comment', tone: 'info' },
   assigned: { label: 'Assigned', tone: 'accent' },
@@ -21,6 +32,9 @@ const kindMeta: Record<InboxItemKind, { label: string; tone: 'danger' | 'warning
 }
 
 export function InboxPage() {
+  const { isFullUser } = useAuth()
+  const { todayDate } = useClock()
+  const money = useOptionalMoney()
   const {
     status,
     inboxItems,
@@ -31,6 +45,27 @@ export function InboxPage() {
     reload,
   } = useProjects()
   const [nowRef, setNowRef] = useState(() => new Date())
+
+  const moneyLoans = useMemo(() => (isFullUser && money ? money.loans : []), [isFullUser, money])
+  const moneyEntries = useMemo(() => (isFullUser && money ? money.entries : []), [isFullUser, money])
+  const moneyRecurring = useMemo(
+    () => (isFullUser && money ? money.recurring : []),
+    [isFullUser, money],
+  )
+
+  const dueEmis = useMemo(
+    () =>
+      upcomingEmis(moneyLoans, 7, todayDate).filter((item) => {
+        const loan = moneyLoans.find((l) => l.id === item.loanId)
+        return loan ? canMarkLoanEmiPaid(loan, moneyEntries, todayDate) : false
+      }),
+    [moneyLoans, moneyEntries, todayDate],
+  )
+  const dueRecurring = useMemo(
+    () => moneyRecurring.filter((item) => isRecurringDue(item, todayDate)),
+    [moneyRecurring, todayDate],
+  )
+  const hasMoneyDues = dueEmis.length > 0 || dueRecurring.length > 0
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowRef(new Date()), 60_000)
@@ -91,12 +126,91 @@ export function InboxPage() {
         </button>
       </header>
 
+      {hasMoneyDues ? (
+        <Card className="mt-6 border-accent/30 bg-accent-soft/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[13px] font-semibold text-ink">
+                Money dues · {dueEmis.length + dueRecurring.length} needing confirmation
+              </p>
+              <p className="text-[11.5px] text-ink-soft">
+                Upcoming EMIs (next 7 days) and recurring bills due this month.
+              </p>
+            </div>
+            <Link
+              to="/money"
+              className="inline-flex h-8 items-center rounded-lg border border-line bg-surface px-2.5 text-[11.5px] font-medium text-ink-soft hover:text-ink"
+            >
+              Open Money
+            </Link>
+          </div>
+          <ul className="mt-3 divide-y divide-line/60 rounded-xl border border-line/70 bg-surface/90">
+            {dueEmis.map((emi) => (
+              <li
+                key={`emi-${emi.loanId}`}
+                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-ink">
+                    <Landmark className="size-3.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[12.5px] font-medium text-ink">{emi.label}</p>
+                    <p className="text-[11px] text-muted">
+                      {emi.daysAway < 0
+                        ? `${Math.abs(emi.daysAway)}d overdue`
+                        : emi.daysAway === 0
+                          ? 'EMI due today'
+                          : `EMI due ${formatShortDate(emi.dueDate)}`}
+                      {' · '}
+                      {formatMoney(emi.amount)}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/money/loans"
+                  className="inline-flex h-7 items-center rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-white hover:bg-accent-hover dark:text-canvas"
+                >
+                  Pay EMI
+                </Link>
+              </li>
+            ))}
+            {dueRecurring.map((rec) => (
+              <li
+                key={`rec-${rec.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-warning-soft text-warning">
+                    <Repeat className="size-3.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[12.5px] font-medium text-ink">
+                      {rec.note || entryLabel(rec.kind, rec.category)}
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      Recurring · Day {rec.dayOfMonth} · {formatMoney(rec.amount)}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/money"
+                  className="inline-flex h-7 items-center rounded-lg border border-line bg-surface px-2.5 text-[11.5px] font-medium text-ink-soft hover:text-ink"
+                >
+                  Review
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
       <Card className="mt-6">
         {inboxItems.length === 0 ? (
           <EmptyState
             icon={Inbox}
             title="Inbox is clear"
-            description="Assignments, due reminders, comments, and @mentions on your tasks appear here automatically."
+            description="Task dues (next 7 days), project deadlines, blocked tasks, comments, and @mentions appear here automatically."
           />
         ) : (
           <ul className="divide-y divide-line/60 px-3 py-2">
@@ -107,7 +221,13 @@ export function InboxPage() {
                   ? MessageSquare
                   : item.kind === 'team'
                     ? UserPlus
-                    : Bell
+                    : item.kind === 'project-due'
+                      ? FolderKanban
+                      : item.kind === 'blocked'
+                        ? AlertTriangle
+                        : item.kind === 'upcoming'
+                          ? CalendarClock
+                          : Bell
 
               return (
                 <li
