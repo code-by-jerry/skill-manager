@@ -1,4 +1,15 @@
-import { ArrowUpRight, Bell, CalendarDays, CheckSquare, Flame, ListChecks, Receipt, Target, Timer } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Bell,
+  CalendarDays,
+  CheckSquare,
+  Flame,
+  FolderKanban,
+  ListChecks,
+  Receipt,
+  Target,
+  Timer,
+} from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { MoneyStat } from '../components/money/MoneyStat'
@@ -10,11 +21,22 @@ import { Skeleton } from '../components/ui/skeleton'
 import type { ProjectTask } from '../data/projects/types'
 import { cn } from '../lib/cn'
 import { addMonths, parseISODate, startOfMonth } from '../lib/date'
-import { formatDueDate, formatLongDate, formatShortDate, greetingFor } from '../lib/format'
+import {
+  formatDueDate,
+  formatLongDate,
+  formatShortDate,
+  formatTargetDate,
+  greetingFor,
+} from '../lib/format'
+import { modules } from '../lib/modules'
 import { inRange, totalsFor, upcomingEmis } from '../lib/money/aggregate'
 import { formatMoney } from '../lib/money/format'
 import { isRecurringDue } from '../lib/money/loans'
-import { projectColorStyles } from '../lib/projects/meta'
+import {
+  projectColorStyles,
+  projectProgress,
+  projectStatusMeta,
+} from '../lib/projects/meta'
 import { normalizeEmail } from '../lib/projects/shared'
 import { useAuth } from '../store/auth-context'
 import { useHome } from '../store/home-context'
@@ -34,7 +56,7 @@ export function HomePage() {
   const { user } = useAuth()
   const { status, today, entries, loans, recurring, projects, tasks, reload } = useHome()
   const { inboxUnreadCount, runningTimer } = useProjects()
-  const { dashboard } = useStudy()
+  const { dashboard, counts: studyCounts } = useStudy()
   const myEmail = user?.email ? normalizeEmail(user.email) : ''
 
   const monthTotals = useMemo(() => {
@@ -56,6 +78,26 @@ export function HomePage() {
   const projectById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
     [projects],
+  )
+
+  const activeProjects = useMemo(
+    () => projects.filter((project) => !project.archived),
+    [projects],
+  )
+
+  const tasksByProject = useMemo(() => {
+    const map = new Map<string, ProjectTask[]>()
+    for (const task of tasks) {
+      const list = map.get(task.projectId) ?? []
+      list.push(task)
+      map.set(task.projectId, list)
+    }
+    return map
+  }, [tasks])
+
+  const openTaskCount = useMemo(
+    () => tasks.filter((task) => task.status !== 'done').length,
+    [tasks],
   )
 
   const dueToday = useMemo(
@@ -158,11 +200,93 @@ export function HomePage() {
         </div>
       </header>
 
-      <div className="mt-7 space-y-5 sm:mt-9 sm:space-y-6">
-        <section>
-          <div className="flex flex-wrap items-baseline justify-between gap-3 pb-2">
-            <h2 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">
-              Projects
+      <div className="mt-7 space-y-6 sm:mt-9 sm:space-y-7">
+        <section aria-labelledby="workspaces-heading">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 pb-2.5">
+            <h2
+              id="workspaces-heading"
+              className="text-[12px] font-semibold uppercase tracking-[0.1em] text-muted"
+            >
+              Workspaces
+            </h2>
+            <span className="text-[11.5px] text-muted">Choose where to work</span>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
+            {modules.map((module) => {
+              const Icon = module.icon
+              const iconTone =
+                module.id === 'projects'
+                  ? 'bg-accent-soft text-accent-ink'
+                  : module.id === 'money'
+                    ? 'bg-success-soft text-success'
+                    : 'bg-info-soft text-info'
+
+              const summary =
+                module.id === 'projects'
+                  ? `${activeProjects.length} active · ${openTaskCount} open`
+                  : module.id === 'money'
+                    ? `Net ${formatMoney(monthTotals?.net ?? 0)} this month`
+                    : `${goals.length} ${goals.length === 1 ? 'goal' : 'goals'} · ${studyCounts.learning} learning`
+
+              const alertBadge =
+                module.id === 'projects' && overdue.length > 0 ? (
+                  <Badge tone="danger">{overdue.length} overdue</Badge>
+                ) : module.id === 'money' && dueRecurringCount > 0 ? (
+                  <Badge tone="warning">{dueRecurringCount} due</Badge>
+                ) : module.id === 'money' && emis.length > 0 ? (
+                  <Badge tone="warning">{emis.length} EMI soon</Badge>
+                ) : null
+
+              return (
+                <Link
+                  key={module.id}
+                  to={module.base}
+                  className="group flex flex-col justify-between rounded-card border border-line bg-surface p-4 shadow-card transition-all duration-200 hover:border-line-strong"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className={cn(
+                          'grid size-10 shrink-0 place-items-center rounded-xl',
+                          iconTone,
+                        )}
+                      >
+                        <Icon className="size-[19px]" strokeWidth={1.9} aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[15px] font-semibold tracking-[-0.015em] text-ink">
+                          {module.label}
+                        </p>
+                        <p className="truncate text-[11.5px] text-muted">{module.tagline}</p>
+                      </div>
+                    </div>
+
+                    <ArrowUpRight
+                      className="size-4 shrink-0 text-muted transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent-ink"
+                      aria-hidden="true"
+                    />
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
+                    <span className="text-[12px] font-medium tabular-nums text-ink-soft">
+                      {summary}
+                    </span>
+                    {alertBadge}
+                  </div>
+                </Link>
+              )
+            })}
+          </div>
+        </section>
+
+        <section aria-labelledby="all-projects-heading">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 pb-2.5">
+            <h2
+              id="all-projects-heading"
+              className="text-[12px] font-semibold uppercase tracking-[0.1em] text-muted"
+            >
+              All projects
             </h2>
             <Link
               to="/projects"
@@ -174,6 +298,85 @@ export function HomePage() {
           </div>
 
           <div className="space-y-4">
+            {activeProjects.length === 0 ? (
+              <Card>
+                <EmptyState
+                  icon={FolderKanban}
+                  title="No active projects yet"
+                  description="Create your first project to track tasks, boards, and timelines from here."
+                  action={
+                    <Link
+                      to="/projects"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-accent px-4 text-[12.5px] font-medium text-white transition-colors hover:bg-accent-hover dark:text-[#15132e]"
+                    >
+                      Go to Projects
+                    </Link>
+                  }
+                  className="py-8"
+                />
+              </Card>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 sm:gap-4">
+                {activeProjects.map((project) => {
+                  const projectTasks = tasksByProject.get(project.id) ?? []
+                  const progress = projectProgress(projectTasks)
+                  const color = projectColorStyles[project.color]
+                  const statusMeta = projectStatusMeta[project.status]
+                  const projectOverdue = projectTasks.filter(
+                    (task) => task.status !== 'done' && task.dueDate !== null && task.dueDate < today,
+                  ).length
+
+                  return (
+                    <Link
+                      key={project.id}
+                      to={`/projects/board?project=${project.id}`}
+                      className="group flex flex-col rounded-card border border-line bg-surface p-4 shadow-card transition-colors duration-200 hover:border-line-strong"
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={cn('size-2.5 shrink-0 rounded-full', color.dot)}
+                            aria-hidden="true"
+                          />
+                          <h3 className="truncate text-[14px] font-semibold tracking-[-0.015em] text-ink group-hover:text-accent-ink">
+                            {project.name}
+                          </h3>
+                        </div>
+                        <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                      </div>
+
+                      {project.description ? (
+                        <p className="mt-1.5 line-clamp-1 text-[12px] text-muted">
+                          {project.description}
+                        </p>
+                      ) : null}
+
+                      <div className="mt-auto pt-3.5">
+                        <ProgressBar
+                          value={progress.percent}
+                          size="sm"
+                          label={`${project.name} completion`}
+                        />
+                        <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted">
+                          <span className="tabular-nums">
+                            {progress.done}/{progress.total}{' '}
+                            {progress.total === 1 ? 'task' : 'tasks'}
+                          </span>
+                          {projectOverdue > 0 ? (
+                            <span className="font-medium text-danger tabular-nums">
+                              {projectOverdue} overdue
+                            </span>
+                          ) : project.dueDate ? (
+                            <span>Target {formatTargetDate(project.dueDate)}</span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
+
             <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
               <Link
                 to="/projects/inbox"

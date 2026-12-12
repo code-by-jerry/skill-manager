@@ -43,4 +43,10 @@ Daily Jam is a personal daily workspace: **Study** (learning), **Money** (accoun
 
 ## Next
 
-All planned **Phase A–G** work is complete. Walk through the Owner checklist in [`PHASE_G_PLAN.md`](PHASE_G_PLAN.md) (publish rendered `firestore.rules.publish`, test with Owner + Invited Member + Stranger accounts, and verify [`MOBILE_DARK_CHECKLIST.md`](MOBILE_DARK_CHECKLIST.md) on a phone).
+All planned **Phase A–G** work is complete. Post-G UI/UX updates completed:
+
+- Reordered UI modules and Home sections to **Projects, Money, Study** (`src/lib/modules.ts`, `src/pages/HomePage.tsx`).
+- Added mobile workspace switcher strip (`Hub | Projects | Money | Study`) in `src/components/layout/MobileHeader.tsx`, hub-aware bottom navigation in `src/components/layout/MobileNav.tsx`, and Zoho-style 9-dot `AppSwitcher` (`src/components/layout/AppSwitcher.tsx`) in both mobile header and desktop `Sidebar.tsx`.
+- Upgraded `/` (`src/pages/HomePage.tsx`) into a Master Workspace Hub showing **Workspaces** launcher cards + **All projects** launcher cards above Today, Money, and Study sections.
+
+Walk through the Owner checklist in [`PHASE_G_PLAN.md`](PHASE_G_PLAN.md) (publish rendered `firestore.rules.publish`, test with Owner + Invited Member + Stranger accounts, and verify [`MOBILE_DARK_CHECKLIST.md`](MOBILE_DARK_CHECKLIST.md) on a phone).

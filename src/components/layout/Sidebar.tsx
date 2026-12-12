@@ -1,12 +1,13 @@
-import { LogOut, Settings } from 'lucide-react'
+import { Home, LogOut, Settings } from 'lucide-react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { cn } from '../../lib/cn'
-import { moduleById, moduleForPath, modules } from '../../lib/modules'
+import { activeModuleForPath, moduleById, moduleForPath, modules } from '../../lib/modules'
 import { isProjectManager } from '../../lib/projects/shared'
 import { useAuth } from '../../store/auth-context'
 import { useProjects } from '../../store/projects-context'
 import { useOptionalStudy } from '../../store/study-context'
 import { Skeleton } from '../ui/skeleton'
+import { AppSwitcher } from './AppSwitcher'
 import { ThemeToggle } from './ThemeToggle'
 import { UserAvatar } from './UserAvatar'
 
@@ -23,8 +24,8 @@ export function Sidebar() {
   const { projects, inboxUnreadCount } = useProjects()
   const { user, isFullUser, signOut } = useAuth()
   const { pathname } = useLocation()
-  const detected = moduleForPath(pathname)
-  const active = isFullUser ? detected : moduleById('projects')
+  const activeModule = isFullUser ? activeModuleForPath(pathname) : moduleById('projects')
+  const active = isFullUser ? moduleForPath(pathname) : moduleById('projects')
   const profile = study?.dashboard?.profile
   const isManagerAnywhere = projects.some((p) => isProjectManager(p, user?.email, user?.uid))
   const unread = {
@@ -38,43 +39,72 @@ export function Sidebar() {
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-line bg-canvas lg:flex">
-      <div className="px-5 pb-5 pt-6">
-        <Link
-          to={isFullUser ? '/' : '/projects'}
-          className="inline-flex items-center gap-2.5 rounded-xl transition-opacity hover:opacity-90"
-          aria-label="Daily Jam — home"
-        >
-          <span className="grid size-9 place-items-center rounded-[11px] bg-accent text-[13px] font-semibold tracking-[-0.02em] text-white shadow-card dark:text-[#15132e]">
-            DJ
-          </span>
-          <span className="leading-tight">
-            <span className="block text-[15px] font-semibold tracking-[-0.02em]">Daily Jam</span>
-            <span className="block text-[11px] text-muted">{active.tagline}</span>
-          </span>
-        </Link>
+      <div className="px-5 pb-4 pt-6">
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            to={isFullUser ? '/' : '/projects'}
+            className="inline-flex min-w-0 items-center gap-2.5 rounded-xl transition-opacity hover:opacity-90"
+            aria-label={isFullUser ? 'Daily Jam — Workspace Hub' : 'Daily Jam — projects'}
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-[11px] bg-accent text-[13px] font-semibold tracking-[-0.02em] text-white shadow-card dark:text-[#15132e]">
+              DJ
+            </span>
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-[15px] font-semibold tracking-[-0.02em]">
+                Daily Jam
+              </span>
+              <span className="block truncate text-[11px] text-muted">
+                {activeModule ? activeModule.tagline : 'Workspace Hub'}
+              </span>
+            </span>
+          </Link>
+
+          <AppSwitcher align="left" />
+        </div>
 
         {isFullUser ? (
-          <nav aria-label="Workspaces" className="mt-5 grid grid-cols-3 gap-1 rounded-xl border border-line bg-soft/60 p-1">
-            {modules.map((module) => {
-              const isActive = module.id === active.id
+          <div className="mt-5 space-y-2">
+            <Link
+              to="/"
+              aria-current={pathname === '/' ? 'page' : undefined}
+              className={navLinkClass(pathname === '/')}
+            >
+              <Home
+                className={cn(
+                  'size-[17px] transition-colors duration-200',
+                  pathname === '/' ? 'text-accent' : 'text-muted',
+                )}
+                strokeWidth={1.9}
+                aria-hidden="true"
+              />
+              <span>Workspace Hub</span>
+            </Link>
 
-              return (
-                <Link
-                  key={module.id}
-                  to={module.base}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={cn(
-                    'flex h-8 items-center justify-center rounded-lg text-[11.5px] font-medium transition-all duration-200',
-                    isActive
-                      ? 'bg-surface text-ink shadow-card'
-                      : 'text-muted hover:text-ink',
-                  )}
-                >
-                  {module.label}
-                </Link>
-              )
-            })}
-          </nav>
+            <nav
+              aria-label="Workspaces"
+              className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-soft/60 p-1"
+            >
+              {modules.map((module) => {
+                const isActive = activeModule?.id === module.id
+
+                return (
+                  <Link
+                    key={module.id}
+                    to={module.base}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={cn(
+                      'flex h-8 items-center justify-center rounded-lg text-[11.5px] font-medium transition-all duration-200',
+                      isActive
+                        ? 'bg-surface text-ink shadow-card'
+                        : 'text-muted hover:text-ink',
+                    )}
+                  >
+                    {module.label}
+                  </Link>
+                )
+              })}
+            </nav>
+          </div>
         ) : null}
       </div>
 

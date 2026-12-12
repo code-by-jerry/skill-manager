@@ -10,6 +10,7 @@ import {
   Clock,
   FolderKanban,
   Gauge,
+  GraduationCap,
   History,
   Inbox,
   Landmark,
@@ -39,6 +40,7 @@ export interface WorkspaceModule {
   id: ModuleId
   label: string
   tagline: string
+  icon: LucideIcon
   /** Landing route — also the active check for the module. */
   base: string
   items: ModuleNavItem[]
@@ -48,6 +50,7 @@ const projectsModule: WorkspaceModule = {
   id: 'projects',
   label: 'Projects',
   tagline: 'Projects & tasks',
+  icon: FolderKanban,
   base: '/projects',
   items: [
     { to: '/projects', label: 'Projects', icon: FolderKanban, end: true },
@@ -65,6 +68,7 @@ const moneyModule: WorkspaceModule = {
   id: 'money',
   label: 'Money',
   tagline: 'Daily account book',
+  icon: Wallet,
   base: '/money',
   items: [
     { to: '/money', label: 'Overview', icon: Wallet, end: true },
@@ -82,6 +86,7 @@ const studyModule: WorkspaceModule = {
   id: 'study',
   label: 'Study',
   tagline: 'Study & upskilling',
+  icon: GraduationCap,
   base: '/study',
   items: [
     { to: '/study', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -99,7 +104,7 @@ export function moduleById(id: ModuleId): WorkspaceModule {
   return modules.find((module) => module.id === id) ?? projectsModule
 }
 
-export function moduleForPath(pathname: string): WorkspaceModule {
+export function activeModuleForPath(pathname: string): WorkspaceModule | null {
   if (pathname === '/money' || pathname.startsWith('/money/')) return moneyModule
   if (
     pathname === '/study' ||
@@ -115,5 +120,9 @@ export function moduleForPath(pathname: string): WorkspaceModule {
     return studyModule
   }
   if (pathname === '/projects' || pathname.startsWith('/projects/')) return projectsModule
-  return modules[0]
+  return null
+}
+
+export function moduleForPath(pathname: string): WorkspaceModule {
+  return activeModuleForPath(pathname) ?? modules[0]
 }
