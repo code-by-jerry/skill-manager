@@ -46,7 +46,7 @@ Daily Jam is a personal daily workspace: **Study** (learning), **Money** (accoun
 All planned **Phase A–G** work is complete. Post-G UI/UX updates completed:
 
 - Reordered UI modules and Home sections to **Projects, Money, Study** (`src/lib/modules.ts`, `src/pages/HomePage.tsx`).
-- Added hub-aware bottom navigation in `src/components/layout/MobileNav.tsx` and Zoho-style 9-dot `AppSwitcher` (`src/components/layout/AppSwitcher.tsx`) in both `src/components/layout/MobileHeader.tsx` and desktop `src/components/layout/Sidebar.tsx`, removing the sidebar module tab strip.
+- Added hub-aware bottom navigation (`MobileNav` 5-slot primary tabs + `More` bottom sheet), contextual Back button + title in `MobileHeader`, thumb-zone `MobileFab`, reusable `BottomSheet`, mobile bottom-sheet composers (`TaskComposer`, `MoneyComposer`, `ItemComposer`), native PWA touch/overscroll polish (`index.html`, `src/index.css`), and Zoho-style 9-dot `AppSwitcher` (`src/components/layout/AppSwitcher.tsx`) in both `MobileHeader.tsx` and desktop `Sidebar.tsx`.
 - Upgraded `/` (`src/pages/HomePage.tsx`) into a Master Workspace Hub showing **Workspaces** launcher cards + **All projects** launcher cards above Today, Money, and Study sections.
 
 Walk through the Owner checklist in [`PHASE_G_PLAN.md`](PHASE_G_PLAN.md) (publish rendered `firestore.rules.publish`, test with Owner + Invited Member + Stranger accounts, and verify [`MOBILE_DARK_CHECKLIST.md`](MOBILE_DARK_CHECKLIST.md) on a phone).

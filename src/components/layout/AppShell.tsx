@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { TimerBar } from '../projects/TimerBar'
 import { ErrorBoundary } from '../ui/error-boundary'
 import { Skeleton } from '../ui/skeleton'
+import { MobileFab } from './MobileFab'
 import { MobileHeader } from './MobileHeader'
 import { MobileNav } from './MobileNav'
 import { Sidebar } from './Sidebar'
@@ -41,7 +42,7 @@ export function AppShell() {
         <TimerBar />
         <main
           id="main"
-          className="mx-auto w-full max-w-[1180px] px-4 pb-28 pt-6 sm:px-7 lg:px-10 lg:pb-16 lg:pt-10"
+          className="mx-auto w-full max-w-[1180px] px-4 pb-32 pt-6 sm:px-7 lg:px-10 lg:pb-16 lg:pt-10"
         >
           <ErrorBoundary key={pathname} variant="route">
             <Suspense fallback={<RouteSkeleton />}>
@@ -51,6 +52,7 @@ export function AppShell() {
         </main>
       </div>
 
+      <MobileFab />
       <MobileNav />
     </div>
   )

@@ -28,7 +28,7 @@ import { TaskActivityTab } from './TaskActivityTab'
 import { TaskTimeSummary } from './TaskTimeSummary'
 
 const fieldClass =
-  'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
+  'mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[16px] sm:text-[12.5px] text-ink transition-colors duration-200 focus:border-accent focus:bg-surface'
 
 const priorities: TaskPriority[] = ['low', 'medium', 'high']
 
@@ -218,7 +218,7 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex justify-end"
+        className="fixed inset-0 z-50 flex items-end justify-center sm:items-stretch sm:justify-end"
         role="dialog"
         aria-modal="true"
         aria-labelledby="task-composer-title"
@@ -240,8 +240,12 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
               formRef.current?.requestSubmit()
             }
           }}
-          className="animate-slide-in relative flex h-full w-full flex-col border-l border-line bg-surface shadow-lift sm:max-w-[440px]"
+          className="animate-sheet-up sm:animate-slide-in relative flex max-h-[92dvh] w-full flex-col rounded-t-[22px] border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-lift sm:h-full sm:max-h-none sm:max-w-[440px] sm:rounded-none sm:border-l sm:border-t-0 sm:pb-0"
         >
+          <div
+            aria-hidden="true"
+            className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-line-strong sm:hidden"
+          />
           <header className="border-b border-line/70 px-5 py-4">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
@@ -308,7 +312,7 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                     }}
                     placeholder="e.g. Draft the case study intro"
                     autoComplete="off"
-                    className="mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2.5 text-[14px] font-medium text-ink transition-colors duration-200 placeholder:font-normal placeholder:text-muted/70 focus:border-accent focus:bg-surface"
+                    className="mt-1.5 w-full rounded-xl border border-line bg-canvas/60 px-3 py-2.5 text-[16px] sm:text-[14px] font-medium text-ink transition-colors duration-200 placeholder:font-normal placeholder:text-muted/70 focus:border-accent focus:bg-surface"
                   />
                 </Field>
 
@@ -638,7 +642,7 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                   {saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}
                 </button>
               </div>
-              <p className="mt-2 text-[10.5px] text-muted">
+              <p className="mt-2 hidden text-[10.5px] text-muted sm:block">
                 <kbd className="rounded border border-line bg-soft px-1 py-px font-sans text-[10px]">N</kbd>{' '}
                 opens this inside Projects ·{' '}
                 <kbd className="rounded border border-line bg-soft px-1 py-px font-sans text-[10px]">⌘↵</kbd>{' '}
