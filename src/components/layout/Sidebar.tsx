@@ -1,7 +1,7 @@
 import { Home, LogOut, Settings } from 'lucide-react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { cn } from '../../lib/cn'
-import { activeModuleForPath, moduleById, moduleForPath, modules } from '../../lib/modules'
+import { activeModuleForPath, moduleById, modules } from '../../lib/modules'
 import { isProjectManager } from '../../lib/projects/shared'
 import { useAuth } from '../../store/auth-context'
 import { useProjects } from '../../store/projects-context'
@@ -25,7 +25,6 @@ export function Sidebar() {
   const { user, isFullUser, signOut } = useAuth()
   const { pathname } = useLocation()
   const activeModule = isFullUser ? activeModuleForPath(pathname) : moduleById('projects')
-  const active = isFullUser ? moduleForPath(pathname) : moduleById('projects')
   const profile = study?.dashboard?.profile
   const isManagerAnywhere = projects.some((p) => isProjectManager(p, user?.email, user?.uid))
   const unread = {
@@ -63,7 +62,7 @@ export function Sidebar() {
         </div>
 
         {isFullUser ? (
-          <div className="mt-5 space-y-2">
+          <div className="mt-5">
             <Link
               to="/"
               aria-current={pathname === '/' ? 'page' : undefined}
@@ -79,79 +78,87 @@ export function Sidebar() {
               />
               <span>Workspace Hub</span>
             </Link>
-
-            <nav
-              aria-label="Workspaces"
-              className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-soft/60 p-1"
-            >
-              {modules.map((module) => {
-                const isActive = activeModule?.id === module.id
-
-                return (
-                  <Link
-                    key={module.id}
-                    to={module.base}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={cn(
-                      'flex h-8 items-center justify-center rounded-lg text-[11.5px] font-medium transition-all duration-200',
-                      isActive
-                        ? 'bg-surface text-ink shadow-card'
-                        : 'text-muted hover:text-ink',
-                    )}
-                  >
-                    {module.label}
-                  </Link>
-                )
-              })}
-            </nav>
           </div>
         ) : null}
       </div>
 
       <div className="flex-1 overflow-y-auto px-3">
-        <p className="px-3 pb-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted/80">
-          {active.label}
-        </p>
-        <nav className="space-y-0.5" aria-label={`${active.label} navigation`}>
-          {active.items
-            .filter((item) => !item.managerOnly || isManagerAnywhere)
-            .map((item) => {
-              const count = item.countKey ? unread[item.countKey] : 0
+        {activeModule ? (
+          <>
+            <p className="px-3 pb-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted/80">
+              {activeModule.label}
+            </p>
+            <nav className="space-y-0.5" aria-label={`${activeModule.label} navigation`}>
+              {activeModule.items
+                .filter((item) => !item.managerOnly || isManagerAnywhere)
+                .map((item) => {
+                  const count = item.countKey ? unread[item.countKey] : 0
 
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => navLinkClass(isActive)}
-              >
-                {({ isActive }) => (
-                  <>
-                    <item.icon
-                      className={cn(
-                        'size-[17px] transition-colors duration-200',
-                        isActive ? 'text-accent' : 'text-muted group-hover:text-ink-soft',
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      className={({ isActive }) => navLinkClass(isActive)}
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <item.icon
+                            className={cn(
+                              'size-[17px] transition-colors duration-200',
+                              isActive ? 'text-accent' : 'text-muted group-hover:text-ink-soft',
+                            )}
+                            strokeWidth={1.9}
+                            aria-hidden="true"
+                          />
+                          <span className="flex-1">{item.label}</span>
+                          {count > 0 ? (
+                            <span
+                              className={cn(
+                                'text-[11px] tabular-nums transition-colors',
+                                isActive ? 'text-ink-soft' : 'text-muted/80',
+                              )}
+                            >
+                              {count}
+                            </span>
+                          ) : null}
+                        </>
                       )}
-                      strokeWidth={1.9}
-                      aria-hidden="true"
-                    />
-                    <span className="flex-1">{item.label}</span>
-                    {count > 0 ? (
-                      <span
+                    </NavLink>
+                  )
+                })}
+            </nav>
+          </>
+        ) : (
+          <>
+            <p className="px-3 pb-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted/80">
+              Workspaces
+            </p>
+            <nav className="space-y-0.5" aria-label="Workspaces navigation">
+              {modules.map((module) => (
+                <NavLink
+                  key={module.id}
+                  to={module.base}
+                  className={({ isActive }) => navLinkClass(isActive)}
+                >
+                  {({ isActive }) => (
+                    <>
+                      <module.icon
                         className={cn(
-                          'text-[11px] tabular-nums transition-colors',
-                          isActive ? 'text-ink-soft' : 'text-muted/80',
+                          'size-[17px] transition-colors duration-200',
+                          isActive ? 'text-accent' : 'text-muted group-hover:text-ink-soft',
                         )}
-                      >
-                        {count}
-                      </span>
-                    ) : null}
-                  </>
-                )}
-              </NavLink>
-            )
-          })}
-        </nav>
+                        strokeWidth={1.9}
+                        aria-hidden="true"
+                      />
+                      <span className="flex-1">{module.label}</span>
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </nav>
+          </>
+        )}
       </div>
 
       <div className="px-3 pb-4 pt-2">
