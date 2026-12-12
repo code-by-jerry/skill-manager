@@ -13,7 +13,56 @@ interface AiRequestBody {
 }
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
-const DEFAULT_MODEL = 'llama-3.1-8b-instant'
+const GROQ_MODELS_URL = 'https://api.groq.com/openai/v1/models'
+const PREFERRED_MODELS = [
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'openai/gpt-oss-20b',
+  'openai/gpt-oss-120b',
+  'qwen/qwen3-32b',
+  'gemma2-9b-it',
+]
+
+let cachedModel: string | null = null
+
+async function resolveGroqModel(groqKey: string, forceRefresh = false): Promise<string | null> {
+  const configured = process.env.GROQ_MODEL?.trim().replace(/^["']|["']$/g, '')
+  if (configured && !forceRefresh) return configured
+  if (cachedModel && !forceRefresh) return cachedModel
+
+  try {
+    const res = await fetch(GROQ_MODELS_URL, {
+      headers: { Authorization: `Bearer ${groqKey}` },
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!res.ok) return PREFERRED_MODELS[0]
+    const data = (await res.json()) as { data?: Array<{ id?: string; active?: boolean }> }
+    const available = (data.data ?? [])
+      .filter((m) => m.id && m.active !== false)
+      .map((m) => m.id!)
+      .filter(
+        (id) =>
+          !/whisper|tts|guard|orpheus|playai|distil-whisper/i.test(id),
+      )
+
+    for (const candidate of PREFERRED_MODELS) {
+      if (available.includes(candidate)) {
+        cachedModel = candidate
+        return candidate
+      }
+    }
+
+    if (available.length > 0) {
+      cachedModel = available[0]
+      return cachedModel
+    }
+  } catch {
+    /* fallback below */
+  }
+
+  return PREFERRED_MODELS[0]
+}
 
 function sendJson(res: ServerResponse, status: number, payload: unknown) {
   res.statusCode = status
@@ -195,22 +244,36 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   const wantsJson = body.mode !== 'rewrite'
-  try {
-    const groqRes = await fetch(GROQ_URL, {
+  const messages = buildMessages(body)
+
+  const callGroq = (model: string) =>
+    fetch(GROQ_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${groqKey}`,
       },
       body: JSON.stringify({
-        model: process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL,
+        model,
         temperature: 0.2,
         max_tokens: 450,
         ...(wantsJson ? { response_format: { type: 'json_object' } } : {}),
-        messages: buildMessages(body),
+        messages,
       }),
       signal: AbortSignal.timeout(7500),
     })
+
+  try {
+    const initialModel = await resolveGroqModel(groqKey)
+    let groqRes = await callGroq(initialModel ?? PREFERRED_MODELS[0])
+
+    if (groqRes.status === 400 || groqRes.status === 404) {
+      cachedModel = null
+      const refreshedModel = await resolveGroqModel(groqKey, true)
+      if (refreshedModel && refreshedModel !== initialModel) {
+        groqRes = await callGroq(refreshedModel)
+      }
+    }
 
     if (!groqRes.ok) {
       const errJson = (await groqRes.json().catch(() => null)) as {
