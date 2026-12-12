@@ -4,8 +4,11 @@ import type {
   PresetProjectColor,
   Project,
   ProjectTask,
+  TaskClosingStatus,
+  TaskDepartment,
   TaskPriority,
   TaskStatus,
+  TaskType,
 } from '../../data/projects/types'
 import { addDays, parseISODate, startOfWeek, toISODate } from '../date'
 
@@ -22,6 +25,70 @@ export const taskPriorityMeta: Record<TaskPriority, { label: string; tone: Badge
   low: { label: 'Low', tone: 'neutral' },
   medium: { label: 'Medium', tone: 'warning' },
   high: { label: 'High', tone: 'danger' },
+}
+
+export const taskDepartments: TaskDepartment[] = [
+  'engineering',
+  'web',
+  'mobile',
+  'api',
+  'design',
+  'devops',
+  'qa',
+  'product',
+]
+
+export const departmentMeta: Record<TaskDepartment, { label: string }> = {
+  engineering: { label: 'Engineering / Dev' },
+  web: { label: 'Web App' },
+  mobile: { label: 'Mobile App' },
+  api: { label: 'API / Backend' },
+  design: { label: 'UI / UX Design' },
+  devops: { label: 'DevOps & Cloud' },
+  qa: { label: 'QA & Testing' },
+  product: { label: 'Product / Ops' },
+}
+
+export const taskTypes: TaskType[] = [
+  'feature',
+  'bug',
+  'api-integration',
+  'ui-frontend',
+  'mobile-build',
+  'database',
+  'devops-deploy',
+  'ecommerce',
+  'qa-testing',
+  'research',
+  'docs',
+]
+
+export const taskTypeMeta: Record<TaskType, { label: string }> = {
+  feature: { label: 'Feature' },
+  bug: { label: 'Bug Fix' },
+  'api-integration': { label: 'API Integration' },
+  'ui-frontend': { label: 'UI / Frontend' },
+  'mobile-build': { label: 'Mobile Build' },
+  database: { label: 'Database / Schema' },
+  'devops-deploy': { label: 'DevOps / Deploy' },
+  ecommerce: { label: 'E-commerce / Shopify' },
+  'qa-testing': { label: 'Testing / QA' },
+  research: { label: 'Research / Spike' },
+  docs: { label: 'Documentation' },
+}
+
+export const taskClosingStatuses: TaskClosingStatus[] = [
+  'completed',
+  'verified',
+  'handed-off',
+  'cancelled',
+]
+
+export const closingStatusMeta: Record<TaskClosingStatus, { label: string; tone: BadgeTone }> = {
+  completed: { label: 'Completed', tone: 'success' },
+  verified: { label: 'Verified & Deployed', tone: 'accent' },
+  'handed-off': { label: 'Handed Off', tone: 'info' },
+  cancelled: { label: 'Cancelled / Closed', tone: 'neutral' },
 }
 
 export const projectColors: PresetProjectColor[] = ['accent', 'info', 'success', 'warning']

@@ -1,5 +1,6 @@
 import { CheckSquare, Plus, Search, SearchX, X } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
+import { CloseTaskDialog } from '../../components/projects/CloseTaskDialog'
 import { ActionMenu } from '../../components/ui/action-menu'
 import { Badge } from '../../components/ui/badge'
 import { Card } from '../../components/ui/card'
@@ -72,6 +73,18 @@ export function MyTasksPage() {
   const [quickTitle, setQuickTitle] = useState('')
   const [quickSaving, setQuickSaving] = useState(false)
   const [confirmDeleteTask, setConfirmDeleteTask] = useState<ProjectTask | null>(null)
+  const [closingTask, setClosingTask] = useState<ProjectTask | null>(null)
+
+  const requestMoveTask = (taskId: string, next: TaskStatus) => {
+    if (next === 'done') {
+      const target = tasks.find((t) => t.id === taskId)
+      if (target && target.status !== 'done') {
+        setClosingTask(target)
+        return
+      }
+    }
+    moveTask(taskId, next)
+  }
 
   const projectById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
@@ -288,7 +301,7 @@ export function MyTasksPage() {
       >
         <button
           type="button"
-          onClick={() => moveTask(task.id, task.status === 'done' ? 'todo' : 'done')}
+          onClick={() => requestMoveTask(task.id, task.status === 'done' ? 'todo' : 'done')}
           aria-label={task.status === 'done' ? `Reopen ${task.title}` : `Mark ${task.title} done`}
           className={cn(
             'grid size-4 shrink-0 place-items-center rounded-[5px] border transition-colors',
@@ -391,7 +404,7 @@ export function MyTasksPage() {
               .filter((col) => col !== task.status)
               .map((col) => ({
                 label: `Move to ${taskStatusMeta[col].label}`,
-                onSelect: () => moveTask(task.id, col),
+                onSelect: () => requestMoveTask(task.id, col),
               })),
             ...(canDeleteProjectTask(project, task, user?.email, user?.uid)
               ? [
@@ -709,6 +722,14 @@ export function MyTasksPage() {
           </div>
         )}
       </Card>
+
+      {closingTask ? (
+        <CloseTaskDialog
+          task={closingTask}
+          onClose={() => setClosingTask(null)}
+          onConfirm={(closing) => moveTask(closingTask.id, 'done', closing)}
+        />
+      ) : null}
 
       {confirmDeleteTask ? (
         <ConfirmDialog

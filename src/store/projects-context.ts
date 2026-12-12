@@ -9,6 +9,8 @@ import type {
   ProjectDraft,
   ProjectTask,
   RunningTimerState,
+  TaskClosingStatus,
+  TaskDeliverable,
   TaskDraft,
   TaskStatus,
   TeamMember,
@@ -55,7 +57,15 @@ export interface ProjectsContextValue {
   composer: TaskComposerState
   reload: () => void
   saveTask: (draft: TaskDraft, taskId?: string) => Promise<boolean>
-  moveTask: (taskId: string, status: TaskStatus) => void
+  moveTask: (
+    taskId: string,
+    status: TaskStatus,
+    closing?: {
+      closingStatus: TaskClosingStatus
+      closingNote: string
+      deliverables?: TaskDeliverable[]
+    },
+  ) => void
   deleteTask: (taskId: string) => void
   toggleSubtask: (taskId: string, subtaskId: string) => void
   addProject: (draft: ProjectDraft) => void

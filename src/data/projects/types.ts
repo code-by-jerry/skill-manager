@@ -62,6 +62,36 @@ export type TaskStatus = 'todo' | 'doing' | 'blocked' | 'done'
 
 export type TaskPriority = 'low' | 'medium' | 'high'
 
+export type TaskDepartment =
+  | 'engineering'
+  | 'web'
+  | 'mobile'
+  | 'api'
+  | 'design'
+  | 'devops'
+  | 'qa'
+  | 'product'
+
+export type TaskType =
+  | 'feature'
+  | 'bug'
+  | 'api-integration'
+  | 'ui-frontend'
+  | 'mobile-build'
+  | 'database'
+  | 'devops-deploy'
+  | 'ecommerce'
+  | 'qa-testing'
+  | 'research'
+  | 'docs'
+
+export type TaskClosingStatus = 'completed' | 'verified' | 'handed-off' | 'cancelled'
+
+export interface TaskDeliverable {
+  label: string
+  urlOrPath: string
+}
+
 export interface Subtask {
   id: string
   title: string
@@ -82,6 +112,12 @@ export interface ProjectTask {
   tags: string[]
   subtasks: Subtask[]
   assigneeEmail: string | null
+  reportingToEmail?: string | null
+  department?: TaskDepartment
+  taskType?: TaskType
+  closingStatus?: TaskClosingStatus
+  closingNote?: string
+  deliverables?: TaskDeliverable[]
   createdByEmail: string
   createdAt: string
   updatedAt: string
@@ -165,6 +201,12 @@ export interface TaskDraft {
   estimateMinutes?: number
   tags?: string[]
   assigneeEmail?: string | null
+  reportingToEmail?: string | null
+  department?: TaskDepartment
+  taskType?: TaskType
+  closingStatus?: TaskClosingStatus
+  closingNote?: string
+  deliverables?: TaskDeliverable[]
   subtasks: Subtask[]
   /** Empty string means "no milestone". */
   milestoneId: string

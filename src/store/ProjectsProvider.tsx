@@ -14,7 +14,6 @@ import type {
   ProjectTask,
   RunningTimerState,
   TaskActivity,
-  TaskStatus,
   TeamMember,
 } from '../data/projects/types'
 import {
@@ -319,6 +318,24 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
           tags: normalizeTags(draft.tags ?? previous.tags),
           subtasks: draft.subtasks,
           assigneeEmail: nextAssignee,
+          reportingToEmail:
+            draft.reportingToEmail !== undefined
+              ? draft.reportingToEmail
+                ? normalizeEmail(draft.reportingToEmail)
+                : null
+              : (previous.reportingToEmail ?? null),
+          department: draft.department ?? previous.department,
+          taskType: draft.taskType ?? previous.taskType,
+          closingStatus:
+            draft.status === 'done'
+              ? (draft.closingStatus ?? previous.closingStatus ?? 'completed')
+              : undefined,
+          closingNote:
+            draft.status === 'done'
+              ? (draft.closingNote?.trim() || previous.closingNote)
+              : undefined,
+          deliverables:
+            draft.deliverables !== undefined ? draft.deliverables : previous.deliverables,
           milestoneId,
           updatedAt: nowIso,
           completedAt: draft.status === 'done' ? (previous.completedAt ?? nowIso) : null,
@@ -378,8 +395,8 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     [tasks, projects, promptForMilestone, notify],
   )
 
-  const moveTask = useCallback(
-    (taskId: string, next: TaskStatus) => {
+  const moveTask = useCallback<ProjectsContextValue['moveTask']>(
+    (taskId, next, closing) => {
       const previous = tasks.find((entry) => entry.id === taskId)
       if (!previous || previous.status === next) return
       const project = projects.find((entry) => entry.id === previous.projectId)
@@ -388,10 +405,34 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
       const updated: ProjectTask = {
         ...previous,
         status: next,
+        ...(next === 'done' && closing
+          ? {
+              closingStatus: closing.closingStatus,
+              closingNote: closing.closingNote.trim(),
+              deliverables:
+                closing.deliverables && closing.deliverables.length > 0
+                  ? closing.deliverables
+                  : previous.deliverables,
+            }
+          : next !== 'done'
+            ? { closingStatus: undefined, closingNote: undefined }
+            : {}),
         updatedAt: nowIso,
         completedAt: next === 'done' ? (previous.completedAt ?? nowIso) : null,
       }
       const activities = buildTaskUpdateActivities(previous, updated, project?.team)
+      if (next === 'done' && closing?.closingNote.trim()) {
+        const deliverablesSuffix =
+          closing.deliverables && closing.deliverables.length > 0
+            ? ` · ${closing.deliverables.length} file/link(s)`
+            : ''
+        activities.push({
+          taskId: previous.id,
+          type: 'comment',
+          summary: `Closed (${closing.closingStatus}): ${closing.closingNote.trim()}${deliverablesSuffix}`,
+          mentions: [],
+        })
+      }
 
       setTasksByProject((current) => ({
         ...current,

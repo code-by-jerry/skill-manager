@@ -1,6 +1,7 @@
 import { LayoutGrid, List, Plus, Search, SearchX, UserCheck, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { CloseTaskDialog } from '../../components/projects/CloseTaskDialog'
 import { ProjectTeamDialog } from '../../components/projects/ProjectTeamDialog'
 import { TaskCard } from '../../components/projects/TaskCard'
 import { ActionMenu } from '../../components/ui/action-menu'
@@ -88,6 +89,7 @@ export function ProjectBoardPage() {
     done: false,
   })
   const [confirmDeleteTask, setConfirmDeleteTask] = useState<ProjectTask | null>(null)
+  const [closingTask, setClosingTask] = useState<ProjectTask | null>(null)
   const [teamOpen, setTeamOpen] = useState(false)
   const [dragging, setDragging] = useState<string | null>(null)
   const [overColumn, setOverColumn] = useState<TaskStatus | null>(null)
@@ -266,6 +268,17 @@ export function ProjectBoardPage() {
   ])
 
   const handleEdit = (taskId: string) => openComposer({ taskId })
+
+  const requestMoveTask = (taskId: string, next: TaskStatus) => {
+    if (next === 'done') {
+      const target = tasks.find((t) => t.id === taskId)
+      if (target && target.status !== 'done') {
+        setClosingTask(target)
+        return
+      }
+    }
+    moveTask(taskId, next)
+  }
 
   if (status === 'error' && projects.length === 0) {
     return (
@@ -577,7 +590,7 @@ export function ProjectBoardPage() {
                   if (isTouchDevice) return
                   event.preventDefault()
                   const taskId = event.dataTransfer.getData('text/plain') || dragging
-                  if (taskId) moveTask(taskId, column)
+                  if (taskId) requestMoveTask(taskId, column)
                   setDragging(null)
                   setOverColumn(null)
                 }}
@@ -623,8 +636,8 @@ export function ProjectBoardPage() {
                         isTimerRunning={runningTimer?.taskId === task.id}
                         onToggleTimer={(item) => void startTaskTimer(item)}
                         onEdit={(item) => handleEdit(item.id)}
-                        onToggleDone={(item) => moveTask(item.id, item.status === 'done' ? 'todo' : 'done')}
-                        onMove={moveTask}
+                        onToggleDone={(item) => requestMoveTask(item.id, item.status === 'done' ? 'todo' : 'done')}
+                        onMove={requestMoveTask}
                         onDelete={(item) => setConfirmDeleteTask(item)}
                         onDragStart={isTouchDevice ? undefined : () => setDragging(task.id)}
                         onDragEnd={
@@ -801,7 +814,7 @@ export function ProjectBoardPage() {
                                   .filter((col) => col !== task.status)
                                   .map((col) => ({
                                     label: `Move to ${taskStatusMeta[col].label}`,
-                                    onSelect: () => moveTask(task.id, col),
+                                    onSelect: () => requestMoveTask(task.id, col),
                                   })),
                                 ...(canDeleteProjectTask(project, task, user?.email, user?.uid)
                                   ? [
@@ -889,6 +902,14 @@ export function ProjectBoardPage() {
 
       {selectedProject && teamOpen ? (
         <ProjectTeamDialog project={selectedProject} onClose={() => setTeamOpen(false)} />
+      ) : null}
+
+      {closingTask ? (
+        <CloseTaskDialog
+          task={closingTask}
+          onClose={() => setClosingTask(null)}
+          onConfirm={(closing) => moveTask(closingTask.id, 'done', closing)}
+        />
       ) : null}
 
       {confirmDeleteTask ? (

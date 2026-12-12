@@ -1,5 +1,6 @@
-import { BarChart3, Download } from 'lucide-react'
+import { BarChart3, Download, ExternalLink } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { Badge } from '../../components/ui/badge'
 import { Card, CardHeader } from '../../components/ui/card'
 import { EmptyState } from '../../components/ui/empty-state'
 import { FilterSelect } from '../../components/ui/filter-select'
@@ -9,7 +10,12 @@ import type { ProjectTimeEntry } from '../../data/projects/types'
 import { cn } from '../../lib/cn'
 import { addMonths, parseISODate, startOfMonth, toISODate, addDays } from '../../lib/date'
 import { formatDuration, formatShortDate } from '../../lib/format'
-import { getProjectColor } from '../../lib/projects/meta'
+import {
+  closingStatusMeta,
+  departmentMeta,
+  getProjectColor,
+  taskTypeMeta,
+} from '../../lib/projects/meta'
 import { buildProjectTimeReport, toProjectReportCsv } from '../../lib/projects/reports-utils'
 import { isProjectManager, normalizeEmail } from '../../lib/projects/shared'
 import { getWeekDatesMonToSun, shiftWeekAnchor } from '../../lib/projects/time-utils'
@@ -121,6 +127,19 @@ export function ReportsPage() {
         projectFilter,
       }),
     [projects, tasks, scopedEntries, from, to, today, projectFilter],
+  )
+
+  const completedDeliverables = useMemo(
+    () =>
+      tasks
+        .filter((task) => {
+          if (task.status !== 'done' || !task.completedAt) return false
+          if (projectFilter !== 'all' && task.projectId !== projectFilter) return false
+          const doneDate = task.completedAt.slice(0, 10)
+          return doneDate >= from && doneDate <= to
+        })
+        .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')),
+    [tasks, projectFilter, from, to],
   )
 
   const handleExportCsv = () => {
@@ -406,6 +425,83 @@ export function ReportsPage() {
               </tbody>
             </table>
           </div>
+        )}
+      </Card>
+
+      <Card className="mt-4">
+        <CardHeader
+          title="Completed work & deliverables"
+          description="Tasks finished in this range with closing summaries and worked files/links."
+        />
+        {completedDeliverables.length === 0 ? (
+          <p className="px-5 pb-5 pt-3 text-[12px] text-muted">
+            No tasks completed in this date range.
+          </p>
+        ) : (
+          <ul className="divide-y divide-line/60 px-5 pb-4 pt-1">
+            {completedDeliverables.map((task) => {
+              const csMeta = closingStatusMeta[task.closingStatus ?? 'completed']
+              return (
+                <li key={task.id} className="py-3 first:pt-2 last:pb-1">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openComposer({ taskId: task.id })}
+                          className="text-left text-[13px] font-semibold text-ink hover:text-accent-ink"
+                        >
+                          {task.code ? `${task.code} · ` : ''}
+                          {task.title}
+                        </button>
+                        <Badge tone={csMeta.tone}>{csMeta.label}</Badge>
+                        {task.department ? (
+                          <Badge tone="neutral">{departmentMeta[task.department].label}</Badge>
+                        ) : null}
+                        {task.taskType ? (
+                          <Badge tone="info">{taskTypeMeta[task.taskType].label}</Badge>
+                        ) : null}
+                      </div>
+                      {task.closingNote ? (
+                        <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
+                          {task.closingNote}
+                        </p>
+                      ) : null}
+                      {task.deliverables && task.deliverables.length > 0 ? (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {task.deliverables.map((deliv, idx) =>
+                            /^https?:\/\//i.test(deliv.urlOrPath) ? (
+                              <a
+                                key={`${deliv.urlOrPath}-${idx}`}
+                                href={deliv.urlOrPath}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 rounded-md border border-line bg-canvas/60 px-2 py-0.5 text-[11px] font-medium text-accent-ink hover:bg-soft"
+                              >
+                                {deliv.label}
+                                <ExternalLink className="size-3" aria-hidden="true" />
+                              </a>
+                            ) : (
+                              <span
+                                key={`${deliv.urlOrPath}-${idx}`}
+                                className="inline-flex items-center rounded-md border border-line bg-canvas/60 px-2 py-0.5 font-mono text-[10.5px] text-ink-soft"
+                              >
+                                {deliv.label}: {deliv.urlOrPath}
+                              </span>
+                            ),
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="shrink-0 text-right text-[11px] text-muted">
+                      {task.completedAt ? formatShortDate(task.completedAt.slice(0, 10)) : ''}
+                      {task.assigneeEmail ? <p>{task.assigneeEmail}</p> : null}
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
         )}
       </Card>
     </div>
