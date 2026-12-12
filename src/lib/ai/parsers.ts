@@ -1,13 +1,16 @@
 import type {
   BankAccount,
+  Loan,
   MoneyDirection,
   MoneyEntry,
   MoneyEntryDraft,
   MoneyKind,
   MoneyMethod,
+  RecurringEntry,
   SpendCategory,
 } from '../../data/money/types'
 import type {
+  Organization,
   Project,
   ProjectTask,
   TaskDepartment,
@@ -16,7 +19,8 @@ import type {
   TaskType,
 } from '../../data/projects/types'
 import { addMonths, parseISODate, startOfMonth } from '../date'
-import { accountBalances, inRange, savingsSummary, spendBreakdown, totalsFor } from '../money/aggregate'
+import { accountBalances, inRange, savingsSummary, spendBreakdown, totalsFor, upcomingEmis } from '../money/aggregate'
+import { isRecurringDue } from '../money/loans'
 import { taskDepartments, taskTypes } from '../projects/meta'
 
 const VALID_DIRECTIONS = new Set<MoneyDirection>(['in', 'out'])
@@ -349,6 +353,11 @@ export function buildCompactAiContext(
   entries: MoneyEntry[],
   today: string,
   accounts: BankAccount[] = [],
+  extras: {
+    loans?: Loan[]
+    recurring?: RecurringEntry[]
+    organizations?: Organization[]
+  } = {},
 ) {
   const activeProjects = projects
     .filter((p) => !p.archived)
@@ -389,8 +398,20 @@ export function buildCompactAiContext(
     }))
   const cashEntries = entries.filter((e) => e.method === 'cash')
   const cashMethodBalance = totalsFor(cashEntries).net
+  const refDate = parseISODate(today)
+  const emisDueSoon = upcomingEmis(extras.loans ?? [], 14, refDate)
+    .slice(0, 5)
+    .map((e) => ({ loan: e.label, amount: e.amount, dueDate: e.dueDate, daysAway: e.daysAway }))
+  const recurringDueNow = (extras.recurring ?? [])
+    .filter((r) => isRecurringDue(r, refDate))
+    .slice(0, 5)
+    .map((r) => ({ note: r.note || r.kind, amount: r.amount, dayOfMonth: r.dayOfMonth }))
+  const orgs = (extras.organizations ?? [])
+    .slice(0, 10)
+    .map((o) => ({ id: o.id, name: o.name }))
 
   return {
+    organizations: orgs,
     projects: activeProjects,
     openTasks,
     moneyThisMonth: {
@@ -402,6 +423,8 @@ export function buildCompactAiContext(
       allTimeNet: allTimeTotals.net,
       cashMethodBalance,
       accounts: activeAccounts,
+      upcomingEmis: emisDueSoon,
+      recurringDueNow,
       topSpend,
     },
   }
