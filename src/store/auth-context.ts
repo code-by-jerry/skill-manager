@@ -1,8 +1,12 @@
 import { createContext, useContext } from 'react'
 import type { User } from 'firebase/auth'
 
+export type WorkspaceRole = 'super-admin' | 'admin' | 'member'
+
 export interface AuthContextValue {
   user: User | null
+  role: WorkspaceRole | null
+  isSuperAdmin: boolean
   isFullUser: boolean
   loading: boolean
   signingIn: boolean

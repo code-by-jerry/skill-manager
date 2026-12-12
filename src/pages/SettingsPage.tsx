@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ThemeToggle } from '../components/layout/ThemeToggle'
 import { UserAvatar } from '../components/layout/UserAvatar'
 import { DataToolsSection } from '../components/settings/DataToolsSection'
+import { WorkspaceAdminsSection } from '../components/settings/WorkspaceAdminsSection'
 import { Badge } from '../components/ui/badge'
 import { Card, CardHeader } from '../components/ui/card'
 import type { UserProfile, UserSettings } from '../data/types'
@@ -357,6 +358,8 @@ export function SettingsPage() {
           </button>
         </div>
       </Card>
+
+      <WorkspaceAdminsSection />
 
       <DataToolsSection />
 

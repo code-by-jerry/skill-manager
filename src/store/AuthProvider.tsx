@@ -8,22 +8,30 @@ import {
   type User,
 } from 'firebase/auth'
 import { doc, getDoc } from 'firebase/firestore'
-import { isFullUserEmail } from '../lib/auth/allowlist'
+import { isFullUserEmail, isSuperAdminEmail } from '../lib/auth/allowlist'
 import { auth, db } from '../lib/firebase'
 import { normalizeEmail } from '../lib/projects/shared'
-import { AuthContext } from './auth-context'
+import { AuthContext, type WorkspaceRole } from './auth-context'
 
 const NOT_INVITED_MESSAGE = 'Your account has not been invited to any project.'
 
-async function resolveUserAccess(nextUser: User): Promise<'full' | 'invited' | 'denied'> {
+async function resolveUserAccess(nextUser: User): Promise<WorkspaceRole | 'denied'> {
   const email = nextUser.email ? normalizeEmail(nextUser.email) : ''
   if (!email) return 'denied'
-  if (isFullUserEmail(email)) return 'full'
+  if (isSuperAdminEmail(email)) return 'super-admin'
+  if (isFullUserEmail(email)) return 'admin'
   if (!db) return 'denied'
 
   try {
+    const adminSnap = await getDoc(doc(db, 'admins', email))
+    if (adminSnap.exists()) return 'admin'
+  } catch {
+    /* ignore and check approvedUsers */
+  }
+
+  try {
     const snap = await getDoc(doc(db, 'approvedUsers', email))
-    return snap.exists() ? 'invited' : 'denied'
+    return snap.exists() ? 'member' : 'denied'
   } catch {
     return 'denied'
   }
@@ -56,7 +64,7 @@ function mapAuthError(error: unknown): string {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
-  const [isFullUser, setIsFullUser] = useState(false)
+  const [role, setRole] = useState<WorkspaceRole | null>(null)
   const [loading, setLoading] = useState(() => Boolean(auth))
   const [signingIn, setSigningIn] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
@@ -73,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (!nextUser) {
         setUser(null)
-        setIsFullUser(false)
+        setRole(null)
         setLoading(false)
         return
       }
@@ -83,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (access === 'denied') {
           setUser(null)
-          setIsFullUser(false)
+          setRole(null)
           setAuthError(NOT_INVITED_MESSAGE)
           setLoading(false)
           void firebaseSignOut(firebaseAuth)
@@ -92,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         setAuthError(null)
         setUser(nextUser)
-        setIsFullUser(access === 'full')
+        setRole(access)
         setLoading(false)
       })
     })
@@ -132,9 +140,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await firebaseSignOut(auth)
   }, [])
 
+  const isSuperAdmin = role === 'super-admin'
+  const isFullUser = role === 'super-admin' || role === 'admin'
+
   const value = useMemo(
     () => ({
       user,
+      role,
+      isSuperAdmin,
       isFullUser,
       loading,
       signingIn,
@@ -142,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithGoogle,
       signOut,
     }),
-    [user, isFullUser, loading, signingIn, authError, signInWithGoogle, signOut],
+    [user, role, isSuperAdmin, isFullUser, loading, signingIn, authError, signInWithGoogle, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

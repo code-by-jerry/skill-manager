@@ -11,13 +11,27 @@ service cloud.firestore {
       return request.auth.token.email.lower();
     }
 
+    function superAdmin() {
+      return 'azhagirishankar5@gmail.com';
+    }
+
+    function isSuperAdmin() {
+      return signedIn() && me() == superAdmin();
+    }
+
     // Populated from VITE_ALLOWED_EMAILS by `npm run rules:render` into firestore.rules.publish.
     function fullUsers() {
-      return ['azhagirishankar5@gmail.com', 'divyadharshini146@gmail.com'];
+      return ['azhagirishankar5@gmail.com', 'divyadharshinin2922@gmail.com'];
+    }
+
+    function isAdminDoc() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(me()));
     }
 
     function isFullUser() {
-      return signedIn() && me() in fullUsers();
+      return isSuperAdmin()
+        || isAdminDoc()
+        || (signedIn() && me() in fullUsers());
     }
 
     function isApproved() {
@@ -33,6 +47,11 @@ service cloud.firestore {
     // Private per-user UI state for both full users and invited project members (timer, inbox, planner).
     match /users/{uid}/state/{docId} {
       allow read, write: if isApproved() && request.auth.uid == uid;
+    }
+
+    match /admins/{emailId} {
+      allow read: if signedIn() && (me() == emailId || isFullUser());
+      allow create, update, delete: if isSuperAdmin();
     }
 
     match /approvedUsers/{emailId} {
