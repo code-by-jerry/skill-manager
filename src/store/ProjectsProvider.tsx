@@ -63,6 +63,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const { notify } = useToast()
 
   const [projects, setProjects] = useState<Project[]>([])
+  const [pendingCreateIds, setPendingCreateIds] = useState<string[]>([])
   const [tasksByProject, setTasksByProject] = useState<Record<string, ProjectTask[]>>({})
   const [loadedProjectsMap, setLoadedProjectsMap] = useState<Record<string, boolean>>({})
   const [taskErrorProjects, setTaskErrorProjects] = useState<Record<string, boolean>>({})
@@ -130,9 +131,14 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     }
   }, [uid, retryKey])
 
+  const pendingCreateSet = useMemo(() => new Set(pendingCreateIds), [pendingCreateIds])
   const projectIdsKey = useMemo(
-    () => projects.map((project) => project.id).join(','),
-    [projects],
+    () =>
+      projects
+        .filter((project) => !pendingCreateSet.has(project.id))
+        .map((project) => project.id)
+        .join(','),
+    [projects, pendingCreateSet],
   )
 
   useEffect(() => {
@@ -480,13 +486,20 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
         updatedAt: nowIso,
       }
 
+      setPendingCreateIds((current) => [...current, created.id])
       setProjects((current) => [...current, created])
       setLoadedProjectsMap((current) => ({ ...current, [created.id]: true }))
 
-      void projectsApi.projects.add(created).catch(() => {
-        setProjects((current) => current.filter((project) => project.id !== created.id))
-        notify('Could not create project. Changes reverted.', 'error')
-      })
+      void projectsApi.projects
+        .add(created)
+        .then(() => {
+          setPendingCreateIds((current) => current.filter((item) => item !== created.id))
+        })
+        .catch(() => {
+          setPendingCreateIds((current) => current.filter((item) => item !== created.id))
+          setProjects((current) => current.filter((project) => project.id !== created.id))
+          notify('Could not create project. Changes reverted.', 'error')
+        })
     },
     [projects, uid, userEmail, userName, notify],
   )
