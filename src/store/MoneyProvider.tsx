@@ -618,7 +618,7 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
   const addAccount = useCallback<MoneyContextValue['addAccount']>(
     (draft) => {
       const name = draft.name.trim()
-      if (!name) return
+      if (!name) return null
 
       const created: BankAccount = {
         id: `acc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -642,6 +642,8 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
         setAccounts(previous)
         notify('Could not add account. Changes reverted.', 'error')
       })
+
+      return created
     },
     [accounts, notify],
   )

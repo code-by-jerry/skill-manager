@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Landmark, PencilLine, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, Check, Landmark, PencilLine, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { AccountDialog } from '../../components/money/AccountDialog'
 import { MoneyError, MoneyPageSkeleton } from '../../components/money/MoneyStates'
@@ -11,6 +11,7 @@ import { EmptyState } from '../../components/ui/empty-state'
 import type { BankAccount } from '../../data/money/types'
 import { accountBalances } from '../../lib/money/aggregate'
 import { formatMoney } from '../../lib/money/format'
+import { searchIndianBanks, type IndianBank } from '../../lib/money/indian-banks'
 import { accountTypeMeta, upiAppMeta } from '../../lib/money/meta'
 import { useComposer } from '../../store/composer-context'
 import { useMoney } from '../../store/money-context'
@@ -33,6 +34,9 @@ export function MoneyAccountsPage() {
   })
   const [transferOpen, setTransferOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<BankAccount | null>(null)
+  const [bankSearch, setBankSearch] = useState('')
+
+  const matchingBanks = useMemo(() => searchIndianBanks(bankSearch, 18), [bankSearch])
 
   const summaries = useMemo(() => accountBalances(accounts, entries), [accounts, entries])
   const activeSummaries = useMemo(
@@ -43,6 +47,27 @@ export function MoneyAccountsPage() {
     () => activeSummaries.reduce((sum, s) => sum + s.balance, 0),
     [activeSummaries],
   )
+
+  const isBankAdded = (bank: IndianBank) =>
+    activeSummaries.some(
+      ({ account }) =>
+        account.name.toLowerCase() === bank.shortName.toLowerCase() ||
+        account.bankName?.toLowerCase() === bank.name.toLowerCase() ||
+        account.bankName?.toLowerCase() === bank.shortName.toLowerCase(),
+    )
+
+  const handleQuickAddIndianBank = (bank: IndianBank) => {
+    if (isBankAdded(bank)) return
+    addAccount({
+      name: bank.shortName,
+      bankName: bank.name,
+      type: 'bank',
+      openingBalance: 0,
+      linkedUpiApp: '',
+      isDefault: activeSummaries.length === 0,
+    })
+    notify(`Added ${bank.shortName} to your accounts.`)
+  }
 
   if (status === 'loading' && entries.length === 0 && accounts.length === 0) {
     return <MoneyPageSkeleton />
@@ -221,6 +246,78 @@ export function MoneyAccountsPage() {
           })}
         </div>
       )}
+
+      <Card className="mt-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-[14px] font-semibold text-ink">Indian banks directory</h2>
+            <p className="mt-0.5 text-[12px] text-muted">
+              Search any Indian bank and tap to add it directly to your Firebase accounts.
+            </p>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search
+              size={14}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-mute"
+            />
+            <input
+              type="search"
+              value={bankSearch}
+              onChange={(e) => setBankSearch(e.target.value)}
+              placeholder="Search SBI, HDFC, ICICI, KVB…"
+              aria-label="Search Indian banks"
+              className="w-full rounded-xl border border-line bg-canvas/60 py-1.5 pr-3 pl-8 text-[16px] text-ink placeholder:text-ink-mute focus:border-accent focus:bg-surface sm:text-[12.5px]"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {matchingBanks.length > 0 ? (
+            matchingBanks.map((bank) => {
+              const added = isBankAdded(bank)
+              return (
+                <button
+                  key={bank.id}
+                  type="button"
+                  disabled={added}
+                  onClick={() => handleQuickAddIndianBank(bank)}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-line bg-canvas/40 px-3 py-2.5 text-left transition-colors hover:border-accent/40 hover:bg-soft/60 disabled:cursor-default disabled:opacity-65"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-[12.5px] font-semibold text-ink">
+                      {bank.shortName}
+                    </p>
+                    <p className="truncate text-[11px] text-muted">{bank.name}</p>
+                  </div>
+                  <span
+                    className={
+                      added
+                        ? 'inline-flex shrink-0 items-center gap-1 rounded-lg bg-soft px-2 py-1 text-[11px] font-medium text-muted'
+                        : 'inline-flex shrink-0 items-center gap-1 rounded-lg bg-accent-soft px-2 py-1 text-[11px] font-medium text-accent-ink'
+                    }
+                  >
+                    {added ? (
+                      <>
+                        <Check className="size-3" />
+                        Added
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="size-3" />
+                        Add
+                      </>
+                    )}
+                  </span>
+                </button>
+              )
+            })
+          ) : (
+            <p className="col-span-full py-3 text-center text-[12px] text-muted">
+              No matching Indian bank found. Use &ldquo;Add account&rdquo; above for custom institutions.
+            </p>
+          )}
+        </div>
+      </Card>
 
       {dialogState.open ? (
         <AccountDialog

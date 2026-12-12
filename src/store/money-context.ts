@@ -53,7 +53,7 @@ export interface MoneyContextValue {
   addEntry: (draft: MoneyEntryDraft) => void
   updateEntry: (entryId: string, draft: MoneyEntryDraft) => void
   deleteEntry: (entryId: string) => void
-  addAccount: (draft: BankAccountDraft) => void
+  addAccount: (draft: BankAccountDraft) => BankAccount | null
   updateAccount: (accountId: string, draft: BankAccountDraft) => void
   deleteAccount: (accountId: string) => void
   transferBetweenAccounts: (draft: TransferDraft) => void

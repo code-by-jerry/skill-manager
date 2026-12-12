@@ -1,11 +1,12 @@
-import { X } from 'lucide-react'
-import { useRef, useState, type FormEvent } from 'react'
+import { Search, X } from 'lucide-react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import type {
   BankAccount,
   BankAccountDraft,
   BankAccountType,
   UpiApp,
 } from '../../data/money/types'
+import { searchIndianBanks, type IndianBank } from '../../lib/money/indian-banks'
 import { accountTypeMeta, accountTypes, upiAppMeta, upiApps } from '../../lib/money/meta'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { ModalPortal } from '../ui/modal-portal'
@@ -31,10 +32,21 @@ export function AccountDialog({
   )
   const [linkedUpiApp, setLinkedUpiApp] = useState<UpiApp | ''>(account?.linkedUpiApp ?? '')
   const [isDefault, setIsDefault] = useState(Boolean(account?.isDefault))
+  const [bankQuery, setBankQuery] = useState('')
   const [error, setError] = useState('')
   const dialogRef = useRef<HTMLDivElement>(null)
 
   useDialogFocus(dialogRef, true, onClose)
+
+  const matchingBanks = useMemo(() => searchIndianBanks(bankQuery, 8), [bankQuery])
+
+  const applyIndianBank = (bank: IndianBank) => {
+    setBankName(bank.shortName)
+    if (!name.trim()) {
+      setName(bank.shortName)
+    }
+    setBankQuery('')
+  }
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -154,6 +166,58 @@ export function AccountDialog({
                 />
               </div>
             </div>
+
+            {type !== 'cash' ? (
+              <div className="rounded-xl border border-line bg-canvas/50 p-3">
+                <label
+                  htmlFor="acc-bank-search"
+                  className="block text-[11.5px] font-medium text-ink-soft"
+                >
+                  Quick search Indian banks
+                </label>
+                <div className="relative mt-1.5">
+                  <Search
+                    size={13}
+                    className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-mute"
+                  />
+                  <input
+                    id="acc-bank-search"
+                    value={bankQuery}
+                    onChange={(e) => setBankQuery(e.target.value)}
+                    placeholder="Search SBI, HDFC, ICICI, Axis, Kotak, KVB…"
+                    className="w-full rounded-xl border border-line bg-surface py-1.5 pr-3 pl-8 text-[16px] text-ink placeholder:text-ink-mute focus:border-accent sm:text-[12px]"
+                  />
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {matchingBanks.length > 0 ? (
+                    matchingBanks.map((bank) => {
+                      const active =
+                        bankName.trim().toLowerCase() === bank.shortName.toLowerCase() ||
+                        bankName.trim().toLowerCase() === bank.name.toLowerCase()
+                      return (
+                        <button
+                          key={bank.id}
+                          type="button"
+                          onClick={() => applyIndianBank(bank)}
+                          title={`${bank.name} — tap to apply`}
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'border-accent/40 bg-accent-soft text-accent'
+                              : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink'
+                          }`}
+                        >
+                          {bank.shortName}
+                        </button>
+                      )
+                    })
+                  ) : (
+                    <p className="text-[11px] text-ink-mute">
+                      No matching Indian bank. Type any custom bank below.
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : null}
 
             <div className="grid grid-cols-2 gap-3">
               <div>

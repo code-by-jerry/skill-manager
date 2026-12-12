@@ -1,4 +1,4 @@
-import { ChevronDown, Sparkles, X } from 'lucide-react'
+import { ChevronDown, Plus, Search, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type {
   MoneyDirection,
@@ -13,6 +13,7 @@ import { aiEnabled, parseQuickMoney } from '../../lib/ai/client'
 import { cn } from '../../lib/cn'
 import { orderedKinds } from '../../lib/money/aggregate'
 import { formatMoney } from '../../lib/money/format'
+import { searchIndianBanks, type IndianBank } from '../../lib/money/indian-banks'
 import {
   categoryMeta,
   expenseCategories,
@@ -106,7 +107,7 @@ function buildInitialDraft(
 
 function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
   const { user } = useAuth()
-  const { composer, accounts, closeComposer, addEntry, updateEntry } = useMoney()
+  const { composer, accounts, closeComposer, addEntry, updateEntry, addAccount } = useMoney()
   const { projects } = useProjects()
   const { notify } = useComposer()
   const { today } = useClock()
@@ -152,6 +153,40 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
     const focusTimer = window.setTimeout(() => amountRef.current?.focus(), 80)
     return () => window.clearTimeout(focusTimer)
   }, [])
+
+  const [bankQuery, setBankQuery] = useState('')
+  const [bankSearchOpen, setBankSearchOpen] = useState(false)
+
+  const matchingIndianBanks = useMemo(() => searchIndianBanks(bankQuery, 6), [bankQuery])
+
+  const handleQuickAddBank = (bank: IndianBank) => {
+    const existing = activeAccounts.find(
+      (a) =>
+        a.name.toLowerCase() === bank.shortName.toLowerCase() ||
+        a.bankName?.toLowerCase() === bank.name.toLowerCase() ||
+        a.bankName?.toLowerCase() === bank.shortName.toLowerCase(),
+    )
+    if (existing) {
+      patch({ accountId: existing.id })
+      setBankQuery('')
+      setBankSearchOpen(false)
+      return
+    }
+    const created = addAccount({
+      name: bank.shortName,
+      bankName: bank.name,
+      type: 'bank',
+      openingBalance: 0,
+      linkedUpiApp: draft.method === 'upi' ? draft.upiApp || '' : '',
+      isDefault: activeAccounts.length === 0,
+    })
+    if (created) {
+      patch({ accountId: created.id })
+      notify(`Added ${bank.shortName} and selected it.`)
+      setBankQuery('')
+      setBankSearchOpen(false)
+    }
+  }
 
   const patch = (values: Partial<MoneyEntryDraft>) =>
     setDraft((current) => ({ ...current, ...values }))
@@ -484,24 +519,93 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
                 </div>
               ) : null}
 
-              {activeAccounts.length > 0 ? (
+              {activeAccounts.length > 0 || draft.method !== 'cash' ? (
                 <div className="mt-2.5">
-                  <Field label="Account" htmlFor="money-account">
-                    <select
-                      id="money-account"
-                      value={draft.accountId ?? ''}
-                      onChange={(event) => patch({ accountId: event.target.value })}
-                      className={fieldClass}
+                  {activeAccounts.length > 0 ? (
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="money-account"
+                          className="block text-[11.5px] font-medium text-ink-soft"
+                        >
+                          Account
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setBankSearchOpen((v) => !v)}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+                        >
+                          <Plus className="size-3" />
+                          {bankSearchOpen ? 'Hide bank search' : 'Add Indian bank'}
+                        </button>
+                      </div>
+                      <select
+                        id="money-account"
+                        value={draft.accountId ?? ''}
+                        onChange={(event) => patch({ accountId: event.target.value })}
+                        className={fieldClass}
+                      >
+                        <option value="">No account</option>
+                        {activeAccounts.map((acc) => (
+                          <option key={acc.id} value={acc.id}>
+                            {acc.name}
+                            {acc.linkedUpiApp ? ` (${upiAppMeta[acc.linkedUpiApp].label})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+
+                  {activeAccounts.length === 0 || bankSearchOpen ? (
+                    <div
+                      className={cn(
+                        'rounded-xl border border-line bg-canvas/50 p-2.5',
+                        activeAccounts.length > 0 && 'mt-2',
+                      )}
                     >
-                      <option value="">No account</option>
-                      {activeAccounts.map((acc) => (
-                        <option key={acc.id} value={acc.id}>
-                          {acc.name}
-                          {acc.linkedUpiApp ? ` (${upiAppMeta[acc.linkedUpiApp].label})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
+                      <label
+                        htmlFor="composer-bank-search"
+                        className="block text-[11px] font-medium text-ink-soft"
+                      >
+                        {activeAccounts.length === 0
+                          ? 'No bank saved yet — search & add an Indian bank'
+                          : 'Quick-add an Indian bank'}
+                      </label>
+                      <div className="relative mt-1.5">
+                        <Search
+                          size={13}
+                          className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-mute"
+                        />
+                        <input
+                          id="composer-bank-search"
+                          value={bankQuery}
+                          onChange={(e) => setBankQuery(e.target.value)}
+                          placeholder="Search SBI, HDFC, ICICI, Axis, Kotak…"
+                          className="w-full rounded-lg border border-line bg-surface py-1.5 pr-2.5 pl-8 text-[16px] text-ink placeholder:text-ink-mute focus:border-accent sm:text-[12px]"
+                        />
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {matchingIndianBanks.length > 0 ? (
+                          matchingIndianBanks.map((bank) => (
+                            <button
+                              key={bank.id}
+                              type="button"
+                              onClick={() => handleQuickAddBank(bank)}
+                              title={`${bank.name} — tap to add & select`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink-soft transition-colors hover:border-accent/50 hover:text-ink"
+                            >
+                              <Plus className="size-3 text-accent" />
+                              {bank.shortName}
+                            </button>
+                          ))
+                        ) : (
+                          <span className="text-[11px] text-ink-mute">
+                            No match. Add custom accounts in Money → Accounts.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </div>
