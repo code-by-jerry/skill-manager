@@ -496,7 +496,7 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                   />
                 </Field>
 
-                <div className="mt-3.5 grid grid-cols-2 gap-3">
+                <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Field label="Project" htmlFor="task-project">
                     <select
                       id="task-project"
@@ -596,7 +596,7 @@ function TaskComposerPanel({ editing }: { editing: ProjectTask | null }) {
                   </Field>
                 </div>
 
-                <div className="mt-3.5 grid grid-cols-2 gap-3">
+                <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Field label="Department *" htmlFor="task-department">
                     <select
                       id="task-department"

@@ -336,7 +336,7 @@ export function PlannerPage() {
 
       <Card className="mt-6 p-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="min-w-[200px] flex-1">
+          <div className="min-w-0 w-full sm:min-w-[200px] sm:flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[12px] font-semibold text-ink">
                 {formatDuration(capacity.plannedMinutes)} planned

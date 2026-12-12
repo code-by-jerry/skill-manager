@@ -29,7 +29,7 @@ export function MonthStepper({
       >
         <ChevronLeft className="size-4" strokeWidth={2} aria-hidden="true" />
       </button>
-      <span className="min-w-[124px] text-center text-[12.5px] font-medium">
+      <span className="min-w-[110px] text-center text-[12.5px] font-medium sm:min-w-[124px]">
         {month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
       </span>
       <button
@@ -59,7 +59,7 @@ export function DayStepper({ date, onChange }: { date: Date; onChange: (next: Da
       >
         <ChevronLeft className="size-4" strokeWidth={2} aria-hidden="true" />
       </button>
-      <span className="min-w-[150px] text-center text-[12.5px] font-medium">
+      <span className="min-w-[130px] text-center text-[12.5px] font-medium sm:min-w-[150px]">
         {date.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
       </span>
       <button
@@ -102,7 +102,7 @@ export function WeekStepper({ week, onChange }: { week: Date; onChange: (next: D
       >
         <ChevronLeft className="size-4" strokeWidth={2} aria-hidden="true" />
       </button>
-      <span className="min-w-[168px] text-center text-[12.5px] font-medium">
+      <span className="min-w-[136px] text-center text-[12.5px] font-medium sm:min-w-[168px]">
         {start.toLocaleDateString('en-US', { day: 'numeric', month: 'short' })}
         {' – '}
         {end.toLocaleDateString('en-US', {

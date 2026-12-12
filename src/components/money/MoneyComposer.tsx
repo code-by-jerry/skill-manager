@@ -682,7 +682,7 @@ function MoneyComposerPanel({ editing }: { editing: MoneyEntry | null }) {
 
             {expanded ? (
               <div id="money-details" className="animate-fade mt-3.5 space-y-3.5">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Field label="Date" htmlFor="money-date">
                     <input
                       id="money-date"

@@ -99,7 +99,7 @@ export function TransferDialog({
           </div>
 
           <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="tr-from" className="block text-[11.5px] font-medium text-ink-soft">
                   From account
@@ -143,7 +143,7 @@ export function TransferDialog({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="tr-amount" className="block text-[11.5px] font-medium text-ink-soft">
                   Amount (₹)
@@ -183,7 +183,7 @@ export function TransferDialog({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="tr-date" className="block text-[11.5px] font-medium text-ink-soft">
                   Date

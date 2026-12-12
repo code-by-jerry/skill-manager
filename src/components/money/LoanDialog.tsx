@@ -203,7 +203,7 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
               />
             </Field>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Principal (₹)" htmlFor="loan-principal">
                 <input
                   id="loan-principal"
@@ -298,7 +298,7 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
               </span>
             </label>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Due day of month (1-31)" htmlFor="loan-day">
                 <input
                   id="loan-day"
@@ -328,7 +328,7 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
               </Field>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Total EMIs" htmlFor="loan-total">
                 <input
                   id="loan-total"

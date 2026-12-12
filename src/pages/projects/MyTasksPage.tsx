@@ -520,7 +520,7 @@ export function MyTasksPage() {
                 : 'Join or create a project first'
             }
             aria-label="Quick add task title"
-            className="h-9 min-w-[200px] flex-1 rounded-xl border border-line bg-canvas/60 px-3 text-[12.5px] text-ink placeholder:text-muted/70 transition-colors focus:border-accent focus:bg-surface disabled:opacity-50"
+            className="h-9 min-w-0 w-full flex-1 rounded-xl border border-line bg-canvas/60 px-3 text-[16px] text-ink placeholder:text-muted/70 transition-colors focus:border-accent focus:bg-surface disabled:opacity-50 sm:w-auto sm:min-w-[200px] sm:text-[12.5px]"
           />
           <button
             type="submit"

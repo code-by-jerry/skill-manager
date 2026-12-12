@@ -27,7 +27,7 @@ export function AppShell() {
   const { pathname } = useLocation()
 
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh overflow-x-clip">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lift"
@@ -37,12 +37,12 @@ export function AppShell() {
 
       <Sidebar />
 
-      <div className="lg:pl-[264px]">
+      <div className="min-w-0 lg:pl-[264px]">
         <MobileHeader />
         <TimerBar />
         <main
           id="main"
-          className="mx-auto w-full max-w-[1180px] px-4 pb-32 pt-6 sm:px-7 lg:px-10 lg:pb-16 lg:pt-10"
+          className="mx-auto w-full max-w-[1180px] min-w-0 px-4 pb-32 pt-6 sm:px-7 lg:px-10 lg:pb-16 lg:pt-10"
         >
           <ErrorBoundary key={pathname} variant="route">
             <Suspense fallback={<RouteSkeleton />}>

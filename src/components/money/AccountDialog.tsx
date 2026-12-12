@@ -132,7 +132,7 @@ export function AccountDialog({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="acc-type" className="block text-[11.5px] font-medium text-ink-soft">
                   Type
@@ -219,7 +219,7 @@ export function AccountDialog({
               </div>
             ) : null}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="acc-bank" className="block text-[11.5px] font-medium text-ink-soft">
                   Bank / Institution (optional)
