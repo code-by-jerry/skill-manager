@@ -101,7 +101,7 @@ export function TaskCard({
       onDragStart={handleDragStart}
       onDragEnd={onDragEnd}
       className={cn(
-        'group rounded-xl border border-line bg-surface p-3.5 shadow-card transition-all duration-200',
+        'group min-w-0 w-full rounded-xl border border-line bg-surface p-3.5 shadow-card transition-all duration-200',
         onDragStart && 'cursor-grab active:cursor-grabbing',
         'hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lift',
         isTimerRunning && 'border-accent/50 ring-1 ring-accent/25',

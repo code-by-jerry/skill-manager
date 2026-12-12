@@ -357,9 +357,9 @@ export function ProjectBoardPage() {
   }
 
   return (
-    <div className="animate-rise">
+    <div className="animate-rise min-w-0">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
             Projects
           </p>
@@ -647,7 +647,7 @@ export function ProjectBoardPage() {
                 }}
                 aria-label={`${taskStatusMeta[column].label} column`}
                 className={cn(
-                  'flex-col rounded-card border p-2.5 transition-colors duration-200',
+                  'min-w-0 flex-col rounded-card border p-2.5 transition-colors duration-200',
                   mobileColumn === column ? 'flex' : 'hidden md:flex',
                   overColumn === column
                     ? 'border-accent/60 bg-accent-soft/40'
