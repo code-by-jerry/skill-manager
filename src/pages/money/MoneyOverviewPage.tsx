@@ -1,14 +1,17 @@
-import { ArrowRight, Plus, Repeat, Wallet } from 'lucide-react'
+import { ArrowRight, Landmark, Plus, Repeat, Wallet } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { InOutBars, InOutLegend } from '../../components/money/charts'
 import { MoneyEntryRow } from '../../components/money/MoneyEntryRow'
 import { MoneyError, MoneyPageSkeleton } from '../../components/money/MoneyStates'
 import { MoneyStat } from '../../components/money/MoneyStat'
+import { PayEmiDialog } from '../../components/money/PayEmiDialog'
 import { MonthStepper } from '../../components/money/Steppers'
 import { Card, CardHeader } from '../../components/ui/card'
 import { EmptyState } from '../../components/ui/empty-state'
+import type { Loan } from '../../data/money/types'
 import { addDays, addMonths, startOfMonth, startOfWeek } from '../../lib/date'
+import { formatShortDate } from '../../lib/format'
 import {
   entriesOn,
   inRange,
@@ -16,9 +19,10 @@ import {
   peopleLedger,
   spendBreakdown,
   totalsFor,
+  upcomingEmis,
 } from '../../lib/money/aggregate'
 import { formatCompactMoney, formatMoney } from '../../lib/money/format'
-import { isRecurringDue } from '../../lib/money/loans'
+import { canMarkLoanEmiPaid, isRecurringDue } from '../../lib/money/loans'
 import { entryLabel } from '../../lib/money/meta'
 import { useClock } from '../../store/clock-context'
 import { useMoney } from '../../store/money-context'
@@ -28,6 +32,7 @@ export function MoneyOverviewPage() {
   const {
     status,
     entries,
+    loans,
     recurring,
     reload,
     openComposer,
@@ -35,6 +40,7 @@ export function MoneyOverviewPage() {
     generateRecurringEntries,
   } = useMoney()
   const [month, setMonth] = useState(() => startOfMonth(todayDate))
+  const [payLoan, setPayLoan] = useState<Loan | null>(null)
 
   const monthEntries = useMemo(
     () => inRange(entries, month, addMonths(month, 1)),
@@ -46,6 +52,19 @@ export function MoneyOverviewPage() {
   const dueRecurring = useMemo(
     () => recurring.filter((item) => isRecurringDue(item, todayDate)),
     [recurring, todayDate],
+  )
+  const dueEmis = useMemo(
+    () =>
+      upcomingEmis(loans, 7, todayDate)
+        .map((item) => ({
+          item,
+          loan: loans.find((l) => l.id === item.loanId) ?? null,
+        }))
+        .filter(
+          (row): row is { item: ReturnType<typeof upcomingEmis>[number]; loan: Loan } =>
+            row.loan !== null && canMarkLoanEmiPaid(row.loan, entries, todayDate),
+        ),
+    [loans, entries, todayDate],
   )
 
   const today = useMemo(() => totalsFor(entriesOn(entries, todayKey)), [entries, todayKey])
@@ -169,6 +188,65 @@ export function MoneyOverviewPage() {
                     className="h-7 rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-white transition-colors hover:bg-accent-hover dark:text-canvas"
                   >
                     Add
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      {dueEmis.length > 0 ? (
+        <Card className="mt-4 border-accent/35 bg-accent-soft/25 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-ink">
+                <Landmark className="size-4" strokeWidth={1.9} aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-[13px] font-semibold text-ink">
+                  Upcoming EMIs · {dueEmis.length} due
+                </p>
+                <p className="text-[11.5px] text-ink-soft">
+                  Tap Pay EMI to log money out and deduct from your bank account.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/money/loans"
+              className="inline-flex h-8 items-center rounded-lg border border-line bg-surface px-2.5 text-[11.5px] font-medium text-ink-soft transition-colors hover:text-ink"
+            >
+              All loans
+            </Link>
+          </div>
+
+          <ul className="mt-3 divide-y divide-line/60 rounded-xl border border-line/70 bg-surface/90">
+            {dueEmis.map(({ item, loan }) => (
+              <li
+                key={loan.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12.5px] font-medium text-ink">{loan.name}</p>
+                  <p className="text-[11px] text-muted">
+                    {item.daysAway < 0
+                      ? `${Math.abs(item.daysAway)}d overdue`
+                      : item.daysAway === 0
+                        ? 'Due today'
+                        : `Due ${formatShortDate(item.dueDate)} (in ${item.daysAway}d)`}
+                    {loan.lender ? ` · ${loan.lender}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-[12.5px] font-semibold tabular-nums text-ink">
+                    {formatMoney(item.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPayLoan(loan)}
+                    className="h-7 rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-white transition-colors hover:bg-accent-hover dark:text-canvas"
+                  >
+                    Pay EMI
                   </button>
                 </div>
               </li>
@@ -423,6 +501,8 @@ export function MoneyOverviewPage() {
           </div>
         </div>
       </Card>
+
+      {payLoan ? <PayEmiDialog loan={payLoan} onClose={() => setPayLoan(null)} /> : null}
     </div>
   )
 }

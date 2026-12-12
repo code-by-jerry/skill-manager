@@ -17,7 +17,7 @@ import {
   startOfWeek,
   toISODate,
 } from '../date'
-import { nextLoanDueDate } from './loans'
+import { nextLoanAmount, nextLoanDueDate } from './loans'
 import { categoryMeta, kindMeta } from './meta'
 
 export const incomeKinds: MoneyKind[] = ['salary', 'income', 'gift', 'refund', 'interest']
@@ -483,7 +483,7 @@ export function upcomingEmis(
         loanId: loan.id,
         label: loan.name,
         lender: loan.lender,
-        amount: loan.emiAmount,
+        amount: nextLoanAmount(loan),
         dueDate,
         daysAway,
       }

@@ -4,9 +4,9 @@ import { accountsApi } from '../data/money/accountsRepository'
 import { loansApi } from '../data/money/loansRepository'
 import { recurringApi } from '../data/money/recurringRepository'
 import { defaultMoneyWindowStart, moneyApi } from '../data/money/repository'
-import type { BankAccount, Loan, MoneyEntry, RecurringEntry } from '../data/money/types'
+import type { BankAccount, Loan, MoneyEntry, MoneyMethod, RecurringEntry } from '../data/money/types'
 import { monthKey, toISODate } from '../lib/date'
-import { canMarkLoanEmiPaid, clampedMonthDate } from '../lib/money/loans'
+import { canMarkLoanEmiPaid, clampedMonthDate, nextLoanAmount } from '../lib/money/loans'
 import { useAuth } from './auth-context'
 import { useComposer } from './composer-context'
 import type {
@@ -329,12 +329,22 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
     (draft) => {
       const totalEmis = Math.max(1, Math.round(draft.totalEmis))
       const paidEmis = Math.max(0, Math.min(totalEmis, Math.round(draft.paidEmis)))
+      const firstEmiAmount =
+        typeof draft.firstEmiAmount === 'number' && draft.firstEmiAmount > 0
+          ? Math.round(draft.firstEmiAmount)
+          : undefined
       const loan: Loan = {
         id: `loan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         name: draft.name.trim(),
         lender: draft.lender.trim(),
         principal: Math.max(1, Math.round(draft.principal)),
         emiAmount: Math.max(1, Math.round(draft.emiAmount)),
+        ...(firstEmiAmount ? { firstEmiAmount } : {}),
+        ...(draft.isVariable ? { isVariable: true } : {}),
+        ...(draft.customAmounts && Object.keys(draft.customAmounts).length > 0
+          ? { customAmounts: draft.customAmounts }
+          : {}),
+        ...(draft.accountId ? { accountId: draft.accountId } : {}),
         dayOfMonth: Math.max(1, Math.min(31, Math.round(draft.dayOfMonth))),
         totalEmis,
         paidEmis,
@@ -359,12 +369,23 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
 
       const totalEmis = Math.max(1, Math.round(draft.totalEmis))
       const paidEmis = Math.max(0, Math.min(totalEmis, Math.round(draft.paidEmis)))
+      const firstEmiAmount =
+        typeof draft.firstEmiAmount === 'number' && draft.firstEmiAmount > 0
+          ? Math.round(draft.firstEmiAmount)
+          : undefined
       const updated: Loan = {
         ...previous,
         name: draft.name.trim(),
         lender: draft.lender.trim(),
         principal: Math.max(1, Math.round(draft.principal)),
         emiAmount: Math.max(1, Math.round(draft.emiAmount)),
+        firstEmiAmount,
+        isVariable: Boolean(draft.isVariable) || undefined,
+        customAmounts:
+          draft.customAmounts && Object.keys(draft.customAmounts).length > 0
+            ? draft.customAmounts
+            : undefined,
+        accountId: draft.accountId || undefined,
         dayOfMonth: Math.max(1, Math.min(31, Math.round(draft.dayOfMonth))),
         totalEmis,
         paidEmis,
@@ -402,17 +423,36 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
   )
 
   const markLoanEmiPaid = useCallback<MoneyContextValue['markLoanEmiPaid']>(
-    (loanId, method = 'bank') => {
+    (loanId, optionsOrMethod = 'bank') => {
       const loan = loans.find((item) => item.id === loanId)
       if (!loan || !canMarkLoanEmiPaid(loan, entries)) {
         return false
       }
 
+      const options =
+        typeof optionsOrMethod === 'string'
+          ? { method: optionsOrMethod as MoneyMethod }
+          : optionsOrMethod
+      const method: MoneyMethod = options.method ?? 'bank'
       const nextPaid = Math.min(loan.totalEmis, loan.paidEmis + 1)
+      const expected = nextLoanAmount(loan)
+      const paidAmount = Math.max(
+        1,
+        Math.round(
+          typeof options.amount === 'number' && options.amount > 0 ? options.amount : expected,
+        ),
+      )
+      const accountId = options.accountId !== undefined ? options.accountId : loan.accountId
+      const customAmounts =
+        paidAmount !== loan.emiAmount && !(nextPaid === 1 && paidAmount === loan.firstEmiAmount)
+          ? { ...(loan.customAmounts ?? {}), [String(nextPaid)]: paidAmount }
+          : loan.customAmounts
+
       const updatedLoan: Loan = {
         ...loan,
         paidEmis: nextPaid,
         status: nextPaid >= loan.totalEmis ? 'closed' : loan.status,
+        ...(customAmounts ? { customAmounts } : {}),
       }
 
       const now = new Date()
@@ -422,7 +462,8 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
         direction: 'out',
         kind: 'emi',
         method,
-        amount: Math.max(1, Math.round(loan.emiAmount)),
+        ...(accountId ? { accountId } : {}),
+        amount: paidAmount,
         note: `${loan.name} EMI (${nextPaid}/${loan.totalEmis})`,
         person: loan.lender.trim() || undefined,
         loanId: loan.id,

@@ -1,10 +1,12 @@
 import { X } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Loan, LoanDraft, LoanStatus } from '../../data/money/types'
 import { cn } from '../../lib/cn'
+import { upiAppMeta } from '../../lib/money/meta'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { ModalPortal } from '../ui/modal-portal'
 import { useClock } from '../../store/clock-context'
+import { useMoney } from '../../store/money-context'
 
 const fieldClass =
   'h-9 w-full rounded-xl border border-line bg-surface px-3 text-[12.5px] text-ink placeholder:text-muted/70 transition-colors focus-visible:border-accent focus-visible:outline-none'
@@ -34,6 +36,11 @@ interface LoanDialogProps {
 
 export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
   const { today } = useClock()
+  const { accounts } = useMoney()
+  const nonCashAccounts = useMemo(
+    () => accounts.filter((a) => !a.archived && a.type !== 'cash'),
+    [accounts],
+  )
   const [draft, setDraft] = useState<LoanDraft>(() =>
     loan
       ? {
@@ -41,6 +48,10 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
           lender: loan.lender,
           principal: loan.principal,
           emiAmount: loan.emiAmount,
+          firstEmiAmount: loan.firstEmiAmount,
+          isVariable: loan.isVariable,
+          customAmounts: loan.customAmounts,
+          accountId: loan.accountId ?? '',
           dayOfMonth: loan.dayOfMonth,
           totalEmis: loan.totalEmis,
           paidEmis: loan.paidEmis,
@@ -52,6 +63,9 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
           lender: '',
           principal: 0,
           emiAmount: 0,
+          firstEmiAmount: undefined,
+          isVariable: false,
+          accountId: '',
           dayOfMonth: 5,
           totalEmis: 12,
           paidEmis: 0,
@@ -208,7 +222,7 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
                 />
               </Field>
 
-              <Field label="EMI amount (₹)" htmlFor="loan-emi">
+              <Field label="Regular EMI amount (₹)" htmlFor="loan-emi">
                 <input
                   id="loan-emi"
                   type="number"
@@ -226,6 +240,63 @@ export function LoanDialog({ loan, onClose, onSave }: LoanDialogProps) {
                 />
               </Field>
             </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="1st month mandatory pay (₹, optional)" htmlFor="loan-first-emi">
+                <input
+                  id="loan-first-emi"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1}
+                  value={draft.firstEmiAmount || ''}
+                  onChange={(event) => {
+                    setError('')
+                    const parsed = Number.parseInt(event.target.value, 10)
+                    patch({
+                      firstEmiAmount:
+                        Number.isNaN(parsed) || parsed <= 0 ? undefined : Math.round(parsed),
+                    })
+                  }}
+                  placeholder="Same as regular EMI"
+                  className={cn(fieldClass, 'tabular-nums')}
+                />
+              </Field>
+
+              {nonCashAccounts.length > 0 ? (
+                <Field label="Default bank account (optional)" htmlFor="loan-account">
+                  <select
+                    id="loan-account"
+                    value={draft.accountId ?? ''}
+                    onChange={(event) => patch({ accountId: event.target.value })}
+                    className={fieldClass}
+                  >
+                    <option value="">Choose when paying</option>
+                    {nonCashAccounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name}
+                        {acc.linkedUpiApp ? ` (${upiAppMeta[acc.linkedUpiApp].label})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ) : null}
+            </div>
+
+            <label className="flex items-start gap-2.5 rounded-xl border border-line bg-canvas/50 px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.isVariable)}
+                onChange={(event) => patch({ isVariable: event.target.checked })}
+                className="mt-0.5 size-4 rounded border-line accent-accent"
+              />
+              <span className="text-[12px] leading-snug text-ink-soft">
+                <span className="font-medium text-ink">Variable monthly amount</span>
+                <span className="mt-0.5 block text-[11px] text-muted">
+                  Ask to confirm or adjust the exact EMI amount each time you mark a month paid.
+                </span>
+              </span>
+            </label>
 
             <div className="grid grid-cols-2 gap-3">
               <Field label="Due day of month (1-31)" htmlFor="loan-day">

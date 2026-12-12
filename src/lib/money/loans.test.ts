@@ -4,9 +4,11 @@ import { parseISODate, toISODate } from '../date'
 import {
   canMarkLoanEmiPaid,
   clampedMonthDate,
+  emiAmountForIndex,
   isRecurringDue,
   loanDaysAway,
   loanProgressPercent,
+  nextLoanAmount,
   nextLoanDueDate,
   remainingLoanAmount,
 } from './loans'
@@ -108,5 +110,27 @@ describe('money/loans', () => {
       isRecurringDue({ ...rule, lastGeneratedMonth: '2026-02' }, parseISODate('2026-02-28')),
     ).toBe(false)
     expect(isRecurringDue({ ...rule, active: false }, parseISODate('2026-02-28'))).toBe(false)
+  })
+
+  it('computes firstEmiAmount, variable customAmounts, nextLoanAmount, and remainingLoanAmount', () => {
+    const loan = makeLoan({
+      emiAmount: 5000,
+      firstEmiAmount: 8500,
+      totalEmis: 4,
+      paidEmis: 0,
+      customAmounts: { '3': 6200 },
+    })
+
+    expect(emiAmountForIndex(loan, 1)).toBe(8500)
+    expect(emiAmountForIndex(loan, 2)).toBe(5000)
+    expect(emiAmountForIndex(loan, 3)).toBe(6200)
+    expect(nextLoanAmount(loan)).toBe(8500)
+    // 8500 + 5000 + 6200 + 5000 = 24700
+    expect(remainingLoanAmount(loan)).toBe(24700)
+
+    // After 1st EMI is paid, next is #2 (5000) and remaining is 5000 + 6200 + 5000 = 16200
+    const afterFirst = { ...loan, paidEmis: 1 }
+    expect(nextLoanAmount(afterFirst)).toBe(5000)
+    expect(remainingLoanAmount(afterFirst)).toBe(16200)
   })
 })

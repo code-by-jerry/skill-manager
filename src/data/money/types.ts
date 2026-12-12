@@ -125,6 +125,14 @@ export interface Loan {
   lender: string
   principal: number
   emiAmount: number
+  /** Optional first-month mandatory payment (used for EMI #1 when > 0). */
+  firstEmiAmount?: number
+  /** True when monthly EMI amounts vary; user confirms actual amount when marking paid. */
+  isVariable?: boolean
+  /** Optional per-instalment overrides keyed by 1-based EMI index ('1', '2', ...). */
+  customAmounts?: Record<string, number>
+  /** Optional default bank/UPI account ID for EMI payments. */
+  accountId?: string
   /** 1-31 */
   dayOfMonth: number
   totalEmis: number
@@ -140,6 +148,10 @@ export interface LoanDraft {
   lender: string
   principal: number
   emiAmount: number
+  firstEmiAmount?: number
+  isVariable?: boolean
+  customAmounts?: Record<string, number>
+  accountId?: string
   dayOfMonth: number
   totalEmis: number
   paidEmis: number

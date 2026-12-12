@@ -39,6 +39,12 @@ export interface MoneyComposerState {
   kind: MoneyKind | null
 }
 
+export interface MarkEmiPaidOptions {
+  method?: MoneyMethod
+  amount?: number
+  accountId?: string
+}
+
 export interface MoneyContextValue {
   status: MoneyStatus
   entries: MoneyEntry[]
@@ -60,7 +66,7 @@ export interface MoneyContextValue {
   addLoan: (draft: LoanDraft) => void
   updateLoan: (loanId: string, draft: LoanDraft) => void
   deleteLoan: (loanId: string) => void
-  markLoanEmiPaid: (loanId: string, method?: MoneyMethod) => boolean
+  markLoanEmiPaid: (loanId: string, optionsOrMethod?: MoneyMethod | MarkEmiPaidOptions) => boolean
   addRecurring: (draft: RecurringDraft) => void
   updateRecurring: (recurringId: string, draft: RecurringDraft) => void
   deleteRecurring: (recurringId: string) => void

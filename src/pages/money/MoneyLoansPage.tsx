@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { LoanDialog } from '../../components/money/LoanDialog'
 import { MoneyStat } from '../../components/money/MoneyStat'
 import { MoneyError, MoneyPageSkeleton } from '../../components/money/MoneyStates'
+import { PayEmiDialog } from '../../components/money/PayEmiDialog'
 import { Badge } from '../../components/ui/badge'
 import { Card } from '../../components/ui/card'
 import { ConfirmDialog } from '../../components/ui/confirm-dialog'
@@ -16,6 +17,7 @@ import {
   canMarkLoanEmiPaid,
   loanDaysAway,
   loanProgressPercent,
+  nextLoanAmount,
   nextLoanDueDate,
   remainingLoanAmount,
 } from '../../lib/money/loans'
@@ -42,13 +44,13 @@ export function MoneyLoansPage() {
     addLoan,
     updateLoan,
     deleteLoan,
-    markLoanEmiPaid,
   } = useMoney()
 
   const [dialogState, setDialogState] = useState<{ open: boolean; loan: Loan | null }>({
     open: false,
     loan: null,
   })
+  const [payLoan, setPayLoan] = useState<Loan | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<Loan | null>(null)
 
   const activeLoans = useMemo(
@@ -61,7 +63,7 @@ export function MoneyLoansPage() {
   )
 
   const totalMonthlyEmi = useMemo(
-    () => activeLoans.reduce((sum, loan) => sum + loan.emiAmount, 0),
+    () => activeLoans.reduce((sum, loan) => sum + nextLoanAmount(loan), 0),
     [activeLoans],
   )
   const totalRemaining = useMemo(
@@ -79,6 +81,7 @@ export function MoneyLoansPage() {
     const remaining = remainingLoanAmount(loan)
     const progress = loanProgressPercent(loan)
     const closed = loan.status === 'closed' || loan.paidEmis >= loan.totalEmis
+    const nextAmount = nextLoanAmount(loan)
 
     return (
       <Card key={loan.id} className="p-4 sm:p-5">
@@ -88,6 +91,7 @@ export function MoneyLoansPage() {
               <h3 className="truncate text-[15px] font-semibold tracking-[-0.015em] text-ink">
                 {loan.name}
               </h3>
+              {loan.isVariable ? <Badge tone="neutral">Variable</Badge> : null}
               {closed ? (
                 <Badge tone="success">Closed</Badge>
               ) : daysAway !== null && daysAway < 0 ? (
@@ -104,8 +108,10 @@ export function MoneyLoansPage() {
 
           <div className="text-right">
             <p className="text-[16px] font-semibold tabular-nums text-ink">
-              {formatMoney(loan.emiAmount)}
-              <span className="text-[11px] font-normal text-muted"> / mo</span>
+              {formatMoney(nextAmount || loan.emiAmount)}
+              <span className="text-[11px] font-normal text-muted">
+                {loan.paidEmis === 0 && loan.firstEmiAmount ? ' (1st mo)' : ' / mo'}
+              </span>
             </p>
             <p className="mt-0.5 text-[11px] tabular-nums text-muted">
               {formatMoney(remaining)} left
@@ -158,7 +164,7 @@ export function MoneyLoansPage() {
             <button
               type="button"
               disabled={!canMark}
-              onClick={() => markLoanEmiPaid(loan.id)}
+              onClick={() => setPayLoan(loan)}
               className="inline-flex h-8 items-center justify-center rounded-lg bg-accent px-3 text-[12px] font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-soft disabled:text-muted dark:text-canvas"
             >
               {canMark ? 'Mark EMI paid' : 'Paid this month'}
@@ -275,6 +281,8 @@ export function MoneyLoansPage() {
           }}
         />
       ) : null}
+
+      {payLoan ? <PayEmiDialog loan={payLoan} onClose={() => setPayLoan(null)} /> : null}
 
       {confirmDelete ? (
         <ConfirmDialog
