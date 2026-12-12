@@ -14,6 +14,8 @@ import {
   monthlyTrend,
   nonSpendOutBreakdown,
   peopleLedger,
+  recentSelfTransfers,
+  savingsSummary,
   spendBreakdown,
   totalsFor,
   upcomingEmis,
@@ -259,5 +261,21 @@ describe('money/aggregate', () => {
     const balances = accountBalances(accounts, entries)
     expect(balances.find((b) => b.account.id === 'acc-hdfc')?.balance).toBe(54500)
     expect(balances.find((b) => b.account.id === 'acc-paytm')?.balance).toBe(7000)
+
+    const transfers = recentSelfTransfers(entries, accounts)
+    expect(transfers).toHaveLength(1)
+    expect(transfers[0]).toMatchObject({
+      fromName: 'HDFC Primary',
+      toName: 'SBI Secondary',
+      amount: 5000,
+    })
+
+    const savings = savingsSummary(entries, [
+      ...entries,
+      makeEntry({ id: 'inv-1', direction: 'out', kind: 'investment', amount: 10000, note: 'Nifty 50 SIP' }),
+    ])
+    expect(savings.monthSaved).toBe(49500)
+    expect(savings.allTimeInvested).toBe(10000)
+    expect(savings.investedItems[0]?.label).toBe('Nifty 50 SIP')
   })
 })

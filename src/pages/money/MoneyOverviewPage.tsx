@@ -1,4 +1,4 @@
-import { ArrowRight, Landmark, Plus, Repeat, Wallet } from 'lucide-react'
+import { ArrowRight, ArrowRightLeft, Landmark, PiggyBank, Plus, Repeat, Wallet } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { InOutBars, InOutLegend } from '../../components/money/charts'
@@ -7,24 +7,30 @@ import { MoneyError, MoneyPageSkeleton } from '../../components/money/MoneyState
 import { MoneyStat } from '../../components/money/MoneyStat'
 import { PayEmiDialog } from '../../components/money/PayEmiDialog'
 import { MonthStepper } from '../../components/money/Steppers'
+import { TransferDialog } from '../../components/money/TransferDialog'
+import { Badge } from '../../components/ui/badge'
 import { Card, CardHeader } from '../../components/ui/card'
 import { EmptyState } from '../../components/ui/empty-state'
 import type { Loan } from '../../data/money/types'
+import { cn } from '../../lib/cn'
 import { addDays, addMonths, startOfMonth, startOfWeek } from '../../lib/date'
 import { formatShortDate } from '../../lib/format'
 import {
+  accountBalances,
   entriesOn,
   inRange,
   nonSpendOutBreakdown,
   peopleLedger,
+  savingsSummary,
   spendBreakdown,
   totalsFor,
   upcomingEmis,
 } from '../../lib/money/aggregate'
 import { formatCompactMoney, formatMoney } from '../../lib/money/format'
 import { canMarkLoanEmiPaid, isRecurringDue } from '../../lib/money/loans'
-import { entryLabel } from '../../lib/money/meta'
+import { entryLabel, upiAppMeta } from '../../lib/money/meta'
 import { useClock } from '../../store/clock-context'
+import { useComposer } from '../../store/composer-context'
 import { useMoney } from '../../store/money-context'
 
 export function MoneyOverviewPage() {
@@ -32,15 +38,19 @@ export function MoneyOverviewPage() {
   const {
     status,
     entries,
+    accounts,
     loans,
     recurring,
     reload,
     openComposer,
     deleteEntry,
     generateRecurringEntries,
+    transferBetweenAccounts,
   } = useMoney()
+  const { notify } = useComposer()
   const [month, setMonth] = useState(() => startOfMonth(todayDate))
   const [payLoan, setPayLoan] = useState<Loan | null>(null)
+  const [transferOpen, setTransferOpen] = useState(false)
 
   const monthEntries = useMemo(
     () => inRange(entries, month, addMonths(month, 1)),
@@ -90,6 +100,15 @@ export function MoneyOverviewPage() {
     [entries],
   )
   const people = useMemo(() => peopleLedger(entries), [entries])
+  const activeAccountBalances = useMemo(
+    () => accountBalances(accounts, entries).filter((row) => !row.account.archived),
+    [accounts, entries],
+  )
+  const totalAccountsBalance = useMemo(
+    () => activeAccountBalances.reduce((sum, row) => sum + row.balance, 0),
+    [activeAccountBalances],
+  )
+  const savings = useMemo(() => savingsSummary(monthEntries, entries), [monthEntries, entries])
 
   if (status === 'loading' && entries.length === 0) return <MoneyPageSkeleton />
   if (status === 'error' && entries.length === 0) return <MoneyError onRetry={reload} />
@@ -285,6 +304,138 @@ export function MoneyOverviewPage() {
         Net this month compares all cash in vs out. Savings rate compares real income vs real
         spending (loans and investments excluded).
       </p>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Card className="p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-semibold tracking-[-0.015em]">Account balances</h2>
+              <p className="mt-0.5 text-[11.5px] text-muted">
+                {activeAccountBalances.length > 0
+                  ? `${formatMoney(totalAccountsBalance)} across ${activeAccountBalances.length} ${activeAccountBalances.length === 1 ? 'account' : 'accounts'}`
+                  : 'Add bank or cash accounts to see live balances.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {activeAccountBalances.length >= 2 ? (
+                <button
+                  type="button"
+                  onClick={() => setTransferOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-line bg-canvas/60 px-2.5 text-[11.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+                >
+                  <ArrowRightLeft className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                  Self transfer
+                </button>
+              ) : null}
+              <Link
+                to="/money/accounts"
+                className="inline-flex h-8 items-center gap-1 text-[11.5px] font-medium text-muted transition-colors hover:text-ink"
+              >
+                Manage
+                <ArrowRight className="size-3" strokeWidth={2} />
+              </Link>
+            </div>
+          </div>
+
+          {activeAccountBalances.length === 0 ? (
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-dashed border-line bg-canvas/40 px-3.5 py-3">
+              <span className="text-[12px] text-muted">No accounts added yet.</span>
+              <Link
+                to="/money/accounts"
+                className="inline-flex h-7 items-center rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-white hover:bg-accent-hover dark:text-canvas"
+              >
+                Add banks
+              </Link>
+            </div>
+          ) : (
+            <ul className="mt-4 divide-y divide-line/60">
+              {activeAccountBalances.slice(0, 5).map(({ account, balance }) => (
+                <li
+                  key={account.id}
+                  className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-[13px] font-medium text-ink">{account.name}</span>
+                    {account.linkedUpiApp ? (
+                      <Badge tone="info">{upiAppMeta[account.linkedUpiApp].label}</Badge>
+                    ) : null}
+                  </div>
+                  <span
+                    className={cn(
+                      'shrink-0 text-[13px] font-semibold tabular-nums',
+                      balance < 0 ? 'text-danger' : 'text-ink',
+                    )}
+                  >
+                    {formatMoney(balance)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-success-soft text-success">
+                <PiggyBank className="size-4" strokeWidth={1.9} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-semibold tracking-[-0.015em]">Savings manager</h2>
+                <p className="text-[11.5px] text-muted">
+                  Saved {formatMoney(savings.monthSaved)} this month ·{' '}
+                  {formatMoney(savings.allTimeInvested)} invested overall
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => openComposer({ direction: 'out', kind: 'investment' })}
+              className="inline-flex h-8 items-center gap-1 rounded-xl border border-line bg-canvas/60 px-2.5 text-[11.5px] font-medium text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+            >
+              <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
+              Log saving
+            </button>
+          </div>
+
+          <div
+            className={cn(
+              'mt-3.5 rounded-xl border px-3.5 py-2.5',
+              savings.suggestion.tone === 'success'
+                ? 'border-success/35 bg-success-soft/35'
+                : savings.suggestion.tone === 'warning'
+                  ? 'border-warning/40 bg-warning-soft/35'
+                  : 'border-line bg-canvas/50',
+            )}
+          >
+            <p className="text-[12.5px] font-semibold text-ink">{savings.suggestion.title}</p>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink-soft">
+              {savings.suggestion.detail}
+            </p>
+          </div>
+
+          {savings.investedItems.length > 0 ? (
+            <div className="mt-3.5">
+              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+                What you&apos;ve saved
+              </p>
+              <ul className="mt-2 space-y-1.5">
+                {savings.investedItems.slice(0, 4).map((item) => (
+                  <li key={item.label} className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                    <span className="truncate font-medium text-ink-soft">
+                      {item.label}
+                      {item.count > 1 ? ` (${item.count})` : ''}
+                    </span>
+                    <span className="shrink-0 font-semibold tabular-nums text-ink">
+                      {formatMoney(item.amount)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </Card>
+      </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -503,6 +654,17 @@ export function MoneyOverviewPage() {
       </Card>
 
       {payLoan ? <PayEmiDialog loan={payLoan} onClose={() => setPayLoan(null)} /> : null}
+
+      {transferOpen ? (
+        <TransferDialog
+          accounts={accounts}
+          onClose={() => setTransferOpen(false)}
+          onTransfer={(draft) => {
+            transferBetweenAccounts(draft)
+            notify(`${formatMoney(draft.amount)} transfer recorded.`)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

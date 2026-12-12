@@ -9,7 +9,8 @@ import { Card } from '../../components/ui/card'
 import { ConfirmDialog } from '../../components/ui/confirm-dialog'
 import { EmptyState } from '../../components/ui/empty-state'
 import type { BankAccount } from '../../data/money/types'
-import { accountBalances } from '../../lib/money/aggregate'
+import { formatShortDate } from '../../lib/format'
+import { accountBalances, recentSelfTransfers } from '../../lib/money/aggregate'
 import { formatMoney } from '../../lib/money/format'
 import { searchIndianBanks, type IndianBank } from '../../lib/money/indian-banks'
 import { accountTypeMeta, upiAppMeta } from '../../lib/money/meta'
@@ -46,6 +47,10 @@ export function MoneyAccountsPage() {
   const totalBalance = useMemo(
     () => activeSummaries.reduce((sum, s) => sum + s.balance, 0),
     [activeSummaries],
+  )
+  const transfers = useMemo(
+    () => recentSelfTransfers(entries, accounts, 8),
+    [entries, accounts],
   )
 
   const isBankAdded = (bank: IndianBank) =>
@@ -246,6 +251,51 @@ export function MoneyAccountsPage() {
           })}
         </div>
       )}
+
+      {transfers.length > 0 ? (
+        <Card className="mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[14px] font-semibold text-ink">Recent self-transfers</h2>
+              <p className="mt-0.5 text-[12px] text-muted">
+                Money moved between your own accounts (excluded from spending and income).
+              </p>
+            </div>
+            {activeSummaries.length >= 2 ? (
+              <button
+                type="button"
+                onClick={() => setTransferOpen(true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-line bg-canvas/60 px-3 text-[12px] font-medium text-ink-soft hover:bg-soft hover:text-ink"
+              >
+                <ArrowRightLeft className="size-3.5" strokeWidth={2} aria-hidden="true" />
+                New transfer
+              </button>
+            ) : null}
+          </div>
+
+          <ul className="mt-3 divide-y divide-line/60">
+            {transfers.map((tr) => (
+              <li
+                key={tr.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-medium text-ink">
+                    {tr.fromName} → {tr.toName}
+                  </p>
+                  <p className="text-[11px] text-muted">
+                    {formatShortDate(tr.date)}
+                    {tr.note ? ` · ${tr.note}` : ''}
+                  </p>
+                </div>
+                <span className="shrink-0 text-[13px] font-semibold tabular-nums text-ink">
+                  {formatMoney(tr.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
 
       <Card className="mt-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

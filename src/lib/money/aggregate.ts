@@ -533,3 +533,158 @@ export function orderedKinds(direction: 'in' | 'out'): MoneyKind[] {
     .filter(([kind, meta]) => kind !== 'transfer' && meta.direction === direction)
     .map(([kind]) => kind as MoneyKind)
 }
+
+export interface SavingsItem {
+  label: string
+  amount: number
+  count: number
+}
+
+export interface SavingsSuggestion {
+  title: string
+  detail: string
+  suggestedAmount: number
+  tone: 'success' | 'warning' | 'neutral'
+}
+
+export interface SavingsSummary {
+  monthIncome: number
+  monthExpense: number
+  monthSaved: number
+  savingsRate: number
+  monthInvested: number
+  allTimeInvested: number
+  investedItems: SavingsItem[]
+  suggestion: SavingsSuggestion
+}
+
+/** Summarizes monthly surplus, investments set aside, and a rule-based savings follow-up. */
+export function savingsSummary(
+  monthEntries: MoneyEntry[],
+  allEntries: MoneyEntry[],
+): SavingsSummary {
+  const monthTotals = totalsFor(monthEntries)
+  const monthSaved = monthTotals.income - monthTotals.expense
+  const monthInvested = monthEntries
+    .filter((e) => e.kind === 'investment')
+    .reduce((sum, e) => sum + e.amount, 0)
+  const allTimeInvested = allEntries
+    .filter((e) => e.kind === 'investment')
+    .reduce((sum, e) => sum + e.amount, 0)
+
+  const grouped = new Map<string, { amount: number; count: number }>()
+  for (const entry of allEntries) {
+    if (entry.kind !== 'investment') continue
+    const label = entry.note?.trim() || 'Savings / Investment'
+    const current = grouped.get(label) ?? { amount: 0, count: 0 }
+    grouped.set(label, { amount: current.amount + entry.amount, count: current.count + 1 })
+  }
+  const investedItems = [...grouped.entries()]
+    .map(([label, stats]) => ({ label, amount: stats.amount, count: stats.count }))
+    .sort((a, b) => b.amount - a.amount)
+
+  let suggestion: SavingsSuggestion
+  if (monthTotals.income <= 0) {
+    suggestion = {
+      title: 'Log income to track savings rate',
+      detail: 'Once salary or income is recorded this month, your 20% savings target updates here.',
+      suggestedAmount: 0,
+      tone: 'neutral',
+    }
+  } else {
+    const target = Math.round(monthTotals.income * 0.2)
+    const totalSetAside = Math.max(0, monthSaved)
+    if (monthSaved < 0) {
+      suggestion = {
+        title: 'Spending exceeded income this month',
+        detail: `Pause non-essential spends to bring net back above ₹0.`,
+        suggestedAmount: 0,
+        tone: 'warning',
+      }
+    } else if (monthInvested === 0 && monthSaved > 0) {
+      const suggest = Math.min(monthSaved, Math.max(500, Math.round(monthSaved * 0.25)))
+      suggestion = {
+        title: 'Set aside part of your surplus',
+        detail: `You have ₹${monthSaved.toLocaleString('en-IN')} unspent this month. Move ₹${suggest.toLocaleString('en-IN')} into savings or FD/SIP.`,
+        suggestedAmount: suggest,
+        tone: 'neutral',
+      }
+    } else if (totalSetAside < target) {
+      const gap = target - totalSetAside
+      suggestion = {
+        title: `${Math.round(monthTotals.savingsRate * 100)}% kept — aim for 20%`,
+        detail: `Keeping ₹${gap.toLocaleString('en-IN')} more this month reaches your 20% savings target.`,
+        suggestedAmount: gap,
+        tone: 'warning',
+      }
+    } else {
+      suggestion = {
+        title: `On track · ${Math.round(monthTotals.savingsRate * 100)}% saved`,
+        detail: `You are above the 20% benchmark with ₹${monthSaved.toLocaleString('en-IN')} saved this month.`,
+        suggestedAmount: 0,
+        tone: 'success',
+      }
+    }
+  }
+
+  return {
+    monthIncome: monthTotals.income,
+    monthExpense: monthTotals.expense,
+    monthSaved,
+    savingsRate: monthTotals.savingsRate,
+    monthInvested,
+    allTimeInvested,
+    investedItems,
+    suggestion,
+  }
+}
+
+export interface SelfTransferRow {
+  id: string
+  date: string
+  amount: number
+  fromName: string
+  toName: string
+  note?: string
+}
+
+/** Pairs self-transfer out/in legs into readable account-to-account rows, newest first. */
+export function recentSelfTransfers(
+  entries: MoneyEntry[],
+  accounts: BankAccount[],
+  limit = 10,
+): SelfTransferRow[] {
+  const accountNameById = new Map(accounts.map((a) => [a.id, a.name]))
+  const byPair = new Map<
+    string,
+    { id: string; date: string; amount: number; from?: string; to?: string; note?: string }
+  >()
+
+  for (const entry of entries) {
+    if (entry.kind !== 'transfer') continue
+    const key = entry.transferPairId ?? entry.id
+    const current = byPair.get(key) ?? {
+      id: key,
+      date: entry.date,
+      amount: entry.amount,
+      note: entry.note,
+    }
+    const name = entry.accountId ? (accountNameById.get(entry.accountId) ?? 'Account') : 'Account'
+    if (entry.direction === 'out') current.from = name
+    else current.to = name
+    if (!current.note && entry.note) current.note = entry.note
+    byPair.set(key, current)
+  }
+
+  return [...byPair.values()]
+    .map((row) => ({
+      id: row.id,
+      date: row.date,
+      amount: row.amount,
+      fromName: row.from ?? 'Account',
+      toName: row.to ?? 'Account',
+      note: row.note,
+    }))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+    .slice(0, limit)
+}
