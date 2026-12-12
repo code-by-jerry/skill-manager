@@ -1,11 +1,41 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+function devAiApiPlugin(): Plugin {
+  return {
+    name: 'dev-api-ai',
+    configureServer(server) {
+      const env = loadEnv(server.config.mode, process.cwd(), '')
+      for (const [key, value] of Object.entries(env)) {
+        if (!(key in process.env)) {
+          process.env[key] = value
+        }
+      }
+
+      server.middlewares.use('/api/ai', (req, res, next) => {
+        void server
+          .ssrLoadModule('/api/ai.ts')
+          .then((mod) => {
+            const handler = mod.default as (
+              r: typeof req,
+              s: typeof res,
+            ) => Promise<void> | void
+            return handler(req, res)
+          })
+          .catch((error) => {
+            next(error)
+          })
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    devAiApiPlugin(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -62,7 +92,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/__/],
+        navigateFallbackDenylist: [/^\/__/, /^\/api\//],
       },
     }),
   ],
